@@ -249,12 +249,6 @@ namespace ZyPlugin::UI
         /// \param Element The element whose picture is drawn.
         void DrawPicture(Ref<Canvas> Canvas, ConstRef<Brush> Element) const;
 
-        /// \brief Draws the filled share of an element's bar.
-        ///
-        /// \param Canvas  The canvas to draw through.
-        /// \param Element The element whose bar is drawn.
-        void DrawBar(Ref<Canvas> Canvas, ConstRef<Brush> Element) const;
-
         /// \brief Runs the code a game draws an element with, cut to the element's frame unless it asks otherwise.
         ///
         /// \param Canvas  The canvas to draw through.

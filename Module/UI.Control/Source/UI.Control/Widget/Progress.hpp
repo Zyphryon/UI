@@ -45,7 +45,7 @@ namespace ZyPlugin::UI
         /// \param Minimum  The lowest value it shows.
         /// \param Maximum  The highest value it shows.
         /// \param Labelled `true` to show its share, as `40%`, over its middle, `false` to show none.
-        /// \param Style    The name of the style it wears, its label wearing it followed by `.Label`.
+        /// \param Style    The style of the track, its parts adding `.Fill` and `.Label`.
         /// \return The progress bar, filled up to its value.
         static Element Create(Element Parent,
                               Real32  Value,

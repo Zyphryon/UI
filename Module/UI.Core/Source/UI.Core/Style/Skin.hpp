@@ -27,42 +27,41 @@ namespace ZyPlugin::UI
     struct Skin final
     {
         /// \brief Specifies one value a skin may give, one bit each in its mask.
-        enum class Field : UInt64
+        enum class Field : UInt32
         {
-            None        = 0,           ///< No value.
-            Background  = 1ull << 0,   ///< The colour the box is filled with.
-            Border      = 1ull << 1,   ///< The colour of the border.
-            BorderWidth = 1ull << 2,   ///< The thickness of the border.
-            Radius      = 1ull << 3,   ///< The radius of the corners.
-            Opacity     = 1ull << 4,   ///< How opaque the element and all it holds are.
-            Tint        = 1ull << 5,   ///< The colour of the text.
-            Size        = 1ull << 6,   ///< The size the text is set at.
-            Font        = 1ull << 7,   ///< The typeface of the text.
-            Stroke      = 1ull << 8,   ///< The colour of the outline around the text.
-            StrokeWidth = 1ull << 9,   ///< The thickness of the outline around the text.
-            Padding     = 1ull << 10,  ///< The room kept inside the box.
-            Width       = 1ull << 11,  ///< The width of the element.
-            Height      = 1ull << 12,  ///< The height of the element.
-            Fill        = 1ull << 13,  ///< The colour of a bar's filled share.
-            Thumb       = 1ull << 14,  ///< The colour of a scroll's thumb.
-            Alignment   = 1ull << 15,  ///< Where each line of the text sits.
-            Gap         = 1ull << 16,  ///< The room between the children.
-            Gradient    = 1ull << 17,  ///< The gradient the box is filled with, over its background.
-            Shadow      = 1ull << 18,  ///< The shadow cast behind the box.
-            Glow        = 1ull << 19,  ///< The glow around the box.
-            InnerGlow   = 1ull << 20,  ///< The glow just inside the box's edge.
-            Scale       = 1ull << 21,  ///< How much larger the element is drawn, about its middle.
-            Rotate      = 1ull << 22,  ///< How far the element is drawn turned, about its middle.
-            Translate   = 1ull << 23,  ///< How far the element is drawn moved.
-            Transition  = 1ull << 24,  ///< How the element moves to the values a new state gives.
-            Animation   = 1ull << 25,  ///< The animation the element plays, looping, while it wears the skin.
-            Enter       = 1ull << 26,  ///< The animation the element plays once when it appears.
-            Exit        = 1ull << 27,  ///< The animation the element plays once when it is hidden, before it goes.
-            Image       = 1ull << 28,  ///< The image laid over the box, between its fill and its picture.
-            Region      = 1ull << 29,  ///< The part of that image shown.
-            Slice       = 1ull << 30,  ///< The border of that image kept unstretched, which slices it in nine.
-            ImageTint   = 1ull << 31,  ///< The colour that image is multiplied by.
-            Layer       = 1ull << 32,  ///< The slice of that image shown, when it is an array.
+            None        = 0,         ///< No value.
+            Background  = 1u << 0,   ///< The colour the box is filled with.
+            Border      = 1u << 1,   ///< The colour of the border.
+            BorderWidth = 1u << 2,   ///< The thickness of the border.
+            Radius      = 1u << 3,   ///< The radius of the corners.
+            Opacity     = 1u << 4,   ///< How opaque the element and all it holds are.
+            Tint        = 1u << 5,   ///< The colour of the text.
+            Size        = 1u << 6,   ///< The size the text is set at.
+            Font        = 1u << 7,   ///< The typeface of the text.
+            Stroke      = 1u << 8,   ///< The colour of the outline around the text.
+            StrokeWidth = 1u << 9,   ///< The thickness of the outline around the text.
+            Padding     = 1u << 10,  ///< The room kept inside the box.
+            Width       = 1u << 11,  ///< The width of the element.
+            Height      = 1u << 12,  ///< The height of the element.
+            Thumb       = 1u << 13,  ///< The colour of a scroll's thumb.
+            Alignment   = 1u << 14,  ///< Where each line of the text sits.
+            Gap         = 1u << 15,  ///< The room between the children.
+            Gradient    = 1u << 16,  ///< The gradient the box is filled with, over its background.
+            Shadow      = 1u << 17,  ///< The shadow cast behind the box.
+            Glow        = 1u << 18,  ///< The glow around the box.
+            InnerGlow   = 1u << 19,  ///< The glow just inside the box's edge.
+            Scale       = 1u << 20,  ///< How much larger the element is drawn, about its middle.
+            Rotate      = 1u << 21,  ///< How far the element is drawn turned, about its middle.
+            Translate   = 1u << 22,  ///< How far the element is drawn moved.
+            Transition  = 1u << 23,  ///< How the element moves to the values a new state gives.
+            Animation   = 1u << 24,  ///< The animation the element plays, looping, while it wears the skin.
+            Enter       = 1u << 25,  ///< The animation the element plays once when it appears.
+            Exit        = 1u << 26,  ///< The animation the element plays once when it is hidden, before it goes.
+            Image       = 1u << 27,  ///< The image laid over the box, between its fill and its picture.
+            Region      = 1u << 28,  ///< The part of that image shown.
+            Slice       = 1u << 29,  ///< The border of that image kept unstretched, which slices it in nine.
+            ImageTint   = 1u << 30,  ///< The colour that image is multiplied by.
+            Layer       = 1u << 31,  ///< The slice of that image shown, when it is an array.
         };
         ZY_DEFINE_BITWISE_FRIEND_ENUM(Field)
 
@@ -107,9 +106,6 @@ namespace ZyPlugin::UI
 
         /// The height of the element.
         Length                     Height;
-
-        /// The colour of a bar's filled share.
-        Color                      Fill        = Color::White();
 
         /// The colour of a scroll's thumb.
         Color                      Thumb       = Color::White(0.3f);
@@ -249,12 +245,6 @@ namespace ZyPlugin::UI
         /// \param Value The height the element is laid out at.
         /// \return This skin, so further values chain onto it.
         Ref<Skin> SetHeight(Length Value);
-
-        /// \brief Gives the colour of a bar's filled share.
-        ///
-        /// \param Value The colour the filled share is drawn in.
-        /// \return This skin, so further values chain onto it.
-        Ref<Skin> SetFill(Color Value);
 
         /// \brief Gives the colour of a scroll's thumb.
         ///

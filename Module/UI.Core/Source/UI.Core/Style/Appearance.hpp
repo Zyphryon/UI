@@ -47,9 +47,6 @@ namespace ZyPlugin::UI
         /// The thickness of the outline around the text, in pixels.
         Real32       StrokeWidth = 0.0f;
 
-        /// The colour of a bar's filled share.
-        Color        Fill        = Color::White();
-
         /// The colour of a scroll's thumb.
         Color        Thumb       = Color::White(0.3f);
 

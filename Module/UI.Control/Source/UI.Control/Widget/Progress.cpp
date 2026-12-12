@@ -16,7 +16,7 @@
 #include "Panel.hpp"
 #include "Slider.hpp"
 #include "UI.Core/Facet/Layout/Box.hpp"
-#include "UI.Core/Facet/Visual/Bar.hpp"
+#include "UI.Core/Facet/Visual/Look.hpp"
 #include "UI.Data/Binder.hpp"
 
 // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
@@ -36,14 +36,19 @@ namespace ZyPlugin::UI
         Shape.Items   = Align::Center;
         Shape.Content = Justify::Center;
 
-        Result.Add<Bar>();
+        const Element Fill = Panel::Create(Result, Widget::Part(Style, "Fill"));
+        Fill.EditBox().Placement = Position::Overlay;
+        Fill.Add<Look>().Region = Rect();
 
         Ref<Level> Span = Result.Add<Level>();
         Span.Minimum = Minimum;
         Span.Maximum = Maximum;
 
-        const Element Readout = Labelled ? Label::Create(Result, Text(), Widget::Part(Style, "Label")) : Element();
-        Result.Add<Gauge>().Readout = Readout.GetHandle();
+        if (Labelled)
+        {
+            const Element Readout = Label::Create(Result, Text(), Widget::Part(Style, "Label"));
+            Result.Add<Gauge>().Readout = Readout.GetHandle();
+        }
 
         SetValue(Result, Value);
         return Result;
@@ -74,20 +79,21 @@ namespace ZyPlugin::UI
         const Ptr<Level> Span = Target.Get<Level>();
         Span->Value = Clamp(Value, Span->Minimum, Span->Maximum);
 
-        // A value told again as it stands marks nothing, so a game may set it every frame for free.
-        const Real32 Share = Span->GetShare();
+        const Real32  Share = Span->GetShare();
+        const Element Fill  = Target.GetFirst();
+        const Rect    Part(0.0f, 0.0f, Share, 1.0f);
 
-        if (Target.Get<Bar>()->Value != Share)
+        if (Fill.Get<Look>()->Region == Part)
         {
-            Target.Edit<Bar>()->Value = Share;
+            return;
         }
+        Fill.Edit<Look>()->Region = Part;
 
-        if (const Element Readout(Target.GetTree(), Target.Get<Gauge>()->Readout); Readout.IsAlive())
+        if (const ConstPtr<Gauge> Dial = Target.Get<Gauge>(); Dial && Target.GetTree().IsAlive(Dial->Readout))
         {
-            // Written on the stack, since a bar may be fed every frame.
             String<16> Percent;
             Percent.Format("{0}%", static_cast<UInt32>(::Round(Share * 100.0f)));
-            Label::SetText(Readout, Percent);
+            Label::SetText(Element(Target.GetTree(), Dial->Readout), Percent);
         }
     }
 

@@ -60,7 +60,7 @@ namespace ZyPlugin::UI
         /// \param Value   The value it starts at.
         /// \param Minimum The lowest value it moves to.
         /// \param Maximum The highest value it moves to.
-        /// \param Style   The name of the style it wears, its thumb wearing it followed by `.Thumb`.
+        /// \param Style   The style of the track, its parts adding `.Fill` and `.Thumb`.
         /// \return The slider, reporting \ref Signal::kChange between \ref Signal::kBegin and \ref Signal::kEnd.
         static Element Create(Element Parent,
                               Real32  Value,

@@ -13,7 +13,6 @@
 #include "Painter.hpp"
 #include "UI.Core/Element.hpp"
 #include "UI.Core/Facet/Visual/Backdrop.hpp"
-#include "UI.Core/Facet/Visual/Bar.hpp"
 #include "UI.Core/Facet/Visual/Scroll.hpp"
 #include "UI.Core/Facet/Visual/Sketch.hpp"
 #include "UI.Core/Text/Block.hpp"
@@ -38,7 +37,6 @@ namespace ZyPlugin::UI
         AddDrawer<Effect>(300, Draw::Create<&Painter::DrawGradient>());
         AddDrawer<Backdrop>(400, Draw::Create<&Painter::DrawBackdrop>(this));
         AddDrawer<Picture>(500, Draw::Create<&Painter::DrawPicture>(this));
-        AddDrawer<Bar>(600, Draw::Create<&Painter::DrawBar>(this));
         AddDrawer<Sketch>(650, Draw::Create<&Painter::DrawSketch>(this));
         AddDrawer<Effect>(700, Draw::Create<&Painter::DrawInnerGlow>());
         AddDrawer<Look>(800, Draw::Create<&Painter::DrawBorder>());
@@ -614,23 +612,6 @@ namespace ZyPlugin::UI
         }
 
         Canvas.Resume(Paused);
-    }
-
-    // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
-    // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
-
-    void Painter::DrawBar(Ref<Canvas> Canvas, ConstRef<Brush> Element) const
-    {
-        const ConstPtr<Bar> Fill = mTree.Peek<Bar>(Element.Slot);
-
-        if (Fill->Value <= 0.0f)
-        {
-            return;
-        }
-
-        const Rect Filled = Rect::Within(Element.Inner, Rect(0.0f, 0.0f, Clamp(Fill->Value, 0.0f, 1.0f), 1.0f));
-
-        Canvas.DrawRect(Filled, Color::Fade(Fill->Fill, Element.Opacity), Element.Radius);
     }
 
     // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-

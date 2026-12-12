@@ -279,21 +279,6 @@ namespace ZyPlugin::UI
         /// \param Given   The values a skin or an animation gives, which never add a caption.
         static void WriteCaption(Ref<Tree> Owner, Handle Element, ConstRef<Appearance> Values, Skin::Field Given);
 
-        /// \brief Reads the values that move from a bar, as the interface's own applier.
-        ///
-        /// \param Owner  The tree the element stands in.
-        /// \param Slot   The slot of the element whose bar is read.
-        /// \param Output Receives the values it holds.
-        static void ReadBar(Ref<Tree> Owner, UInt32 Slot, Ref<Appearance> Output);
-
-        /// \brief Writes the values that move onto a bar, as the interface's own applier.
-        ///
-        /// \param Owner   The tree the element stands in.
-        /// \param Element The element whose bar is written, when it holds one.
-        /// \param Values  The values written.
-        /// \param Given   The values a skin or an animation gives, which never add a bar.
-        static void WriteBar(Ref<Tree> Owner, Handle Element, ConstRef<Appearance> Values, Skin::Field Given);
-
         /// \brief Reads the values that move from a scrolling element, as the interface's own applier.
         ///
         /// \param Owner  The tree the element stands in.

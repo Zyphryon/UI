@@ -13,7 +13,6 @@
 #include "Animator.hpp"
 #include "UI.Core/Element.hpp"
 #include "UI.Core/Facet/Visual/Backdrop.hpp"
-#include "UI.Core/Facet/Visual/Bar.hpp"
 #include "UI.Core/Facet/Visual/Caption.hpp"
 #include "UI.Core/Facet/Visual/Effect.hpp"
 #include "UI.Core/Facet/Visual/Look.hpp"
@@ -38,7 +37,6 @@ namespace ZyPlugin::UI
         AddApplier(Applier(Read::Create<&Animator::ReadLook>(), Write::Create<&Animator::WriteLook>(), Fit()));
         AddApplier(Applier(Read::Create<&Animator::ReadCaption>(), Write::Create<&Animator::WriteCaption>(),
             Fit::Create<&Animator::FitCaption>()));
-        AddApplier(Applier(Read::Create<&Animator::ReadBar>(), Write::Create<&Animator::WriteBar>(), Fit()));
         AddApplier(Applier(Read::Create<&Animator::ReadScroll>(), Write::Create<&Animator::WriteScroll>(), Fit()));
         AddApplier(Applier(Read::Create<&Animator::ReadEffect>(), Write::Create<&Animator::WriteEffect>(), Fit()));
         AddApplier(Applier(Read::Create<&Animator::ReadBackdrop>(), Write::Create<&Animator::WriteBackdrop>(),
@@ -485,7 +483,6 @@ namespace ZyPlugin::UI
         Action(Field::Tint,        &Appearance::Tint,        &Skin::Tint);
         Action(Field::Stroke,      &Appearance::Stroke,      &Skin::Stroke);
         Action(Field::StrokeWidth, &Appearance::StrokeWidth, &Skin::StrokeWidth);
-        Action(Field::Fill,        &Appearance::Fill,        &Skin::Fill);
         Action(Field::Thumb,       &Appearance::Thumb,       &Skin::Thumb);
         Action(Field::Gradient,    &Appearance::Gradient,    &Skin::Gradient);
         Action(Field::Shadow,      &Appearance::Shadow,      &Skin::Shadow);
@@ -655,28 +652,6 @@ namespace ZyPlugin::UI
             Text->Tint        = Values.Tint;
             Text->Stroke      = Values.Stroke;
             Text->StrokeWidth = Values.StrokeWidth;
-        }
-    }
-
-    // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
-    // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
-
-    void Animator::ReadBar(Ref<Tree> Owner, UInt32 Slot, Ref<Appearance> Output)
-    {
-        if (const ConstPtr<Bar> Fill = Owner.Peek<Bar>(Slot))
-        {
-            Output.Fill        = Fill->Fill;
-        }
-    }
-
-    // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
-    // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
-
-    void Animator::WriteBar(Ref<Tree> Owner, Handle Element, ConstRef<Appearance> Values, Skin::Field)
-    {
-        if (const Ptr<Bar> Fill = Owner.Peek<Bar>(Element.GetSlot()))
-        {
-            Fill->Fill = Values.Fill;
         }
     }
 

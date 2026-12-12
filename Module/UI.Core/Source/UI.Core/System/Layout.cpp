@@ -518,6 +518,12 @@ namespace ZyPlugin::UI
                     continue;
                 }
 
+                if (Next.Placement == Position::Overlay)
+                {
+                    Target.Frames[Child] = Bounds;
+                    continue;
+                }
+
                 // An absolute child stands against the parent's own box, independent of wrapping and scrolling.
                 if (Next.Placement == Position::Absolute)
                 {

@@ -230,10 +230,6 @@ namespace ZyPlugin::UI
             Valid = Parser::ParseLength(Value, Output.Height);
             Bit   = Skin::Field::Height;
             break;
-        case Identify("Fill"):
-            Valid = Parser::ParseColor(Context, Value, Output.Fill);
-            Bit   = Skin::Field::Fill;
-            break;
         case Identify("Thumb"):
             Valid = Parser::ParseColor(Context, Value, Output.Thumb);
             Bit   = Skin::Field::Thumb;

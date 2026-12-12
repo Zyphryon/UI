@@ -13,8 +13,7 @@
 #include "Slider.hpp"
 #include "Common.hpp"
 #include "Panel.hpp"
-#include "UI.Core/Facet/Layout/Box.hpp"
-#include "UI.Core/Facet/Visual/Bar.hpp"
+#include "Progress.hpp"
 #include "UI.Data/Binder.hpp"
 
 // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
@@ -28,19 +27,12 @@ namespace ZyPlugin::UI
 
     Element Slider::Create(Element Parent, Real32 Value, Real32 Minimum, Real32 Maximum, Text Style)
     {
-        const Element Result = Parent.Create();
+        const Element Result = Progress::Create(Parent, Value, Minimum, Maximum, false, Style);
 
         // The thumb stands taller than the track, so the track keeps room above and below for it.
         Result.EditBox().Margin = Edges(0.0f, 6.0f, 0.0f, 6.0f);
 
         Widget::Govern(Result, Handler::Create<&Slider::OnEvent>(), true);
-        Result.SetStyle(Style);
-        Result.Add<Bar>();
-
-        Ref<Level> Span = Result.Add<Level>();
-        Span.Minimum = Minimum;
-        Span.Maximum = Maximum;
-
         const Element Thumb = Panel::Create(Result, Widget::Part(Style, "Thumb"));
         Ref<Box>      Shape = Thumb.EditBox();
         Shape.Placement = Position::Absolute;
@@ -74,19 +66,11 @@ namespace ZyPlugin::UI
 
     void Slider::SetValue(Element Target, Real32 Value)
     {
-        const Ptr<Level> Span = Target.Get<Level>();
-        Span->Value = Clamp(Value, Span->Minimum, Span->Maximum);
-
-        // A value told again as it stands marks nothing, so a game may set it every frame for free.
-        const Real32 Share = Span->GetShare();
-
-        if (Target.Get<Bar>()->Value != Share)
-        {
-            Target.Edit<Bar>()->Value = Share;
-        }
+        Progress::SetValue(Target, Value);
 
         // The thumb's middle stands on the value, whatever width the theme gives it.
-        const Element Thumb = Target.GetFirst();
+        const Real32  Share = Target.Get<Level>()->GetShare();
+        const Element Thumb = Target.GetFirst().GetNext();
         ConstRef<Box> Shape = Target.GetTree().GetBox(Thumb.GetHandle());
         const Real32  Half  = (Shape.Width.Measure == Length::Unit::Pixel ? Shape.Width.Value : 16.0f) * 0.5f;
 
@@ -103,7 +87,7 @@ namespace ZyPlugin::UI
 
     Real32 Slider::GetValue(Element Target)
     {
-        return Target.Get<Level>()->Value;
+        return Progress::GetValue(Target);
     }
 
     // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-

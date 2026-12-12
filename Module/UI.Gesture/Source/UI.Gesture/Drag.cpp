@@ -14,7 +14,6 @@
 #include "Facet/Draggable.hpp"
 #include "Tooltip.hpp"
 #include "UI.Core/Facet/Visual/Backdrop.hpp"
-#include "UI.Core/Facet/Visual/Bar.hpp"
 #include "UI.Core/Facet/Visual/Caption.hpp"
 #include "UI.Core/Facet/Visual/Look.hpp"
 #include "UI.Core/Facet/Visual/Picture.hpp"
@@ -640,7 +639,6 @@ namespace ZyPlugin::UI
         Clone<Look>(Owner, From, Into);
         Clone<Caption>(Owner, From, Into);
         Clone<Picture>(Owner, From, Into);
-        Clone<Bar>(Owner, From, Into);
         Clone<Backdrop>(Owner, From, Into);
     }
 

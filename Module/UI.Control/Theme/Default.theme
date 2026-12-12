@@ -201,8 +201,11 @@
     "Slider": {
       "Height": 6,
       "Background": "Field",
+      "Radius": 3
+    },
+    "Slider.Fill": {
       "Radius": 3,
-      "Fill": "Accent"
+      "Background": "Accent"
     },
     "Slider.Thumb": {
       "Width": 16,
@@ -366,8 +369,11 @@
     "Progress": {
       "Height": 18,
       "Background": "Field",
+      "Radius": 4
+    },
+    "Progress.Fill": {
       "Radius": 4,
-      "Fill": "Accent"
+      "Background": "Accent"
     },
     "Progress.Label": {
       "Base": "Label",

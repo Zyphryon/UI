@@ -19,12 +19,12 @@
 #include <UI.Control/Widget/Label.hpp>
 #include <UI.Control/Widget/Listbox.hpp>
 #include <UI.Control/Widget/Menu.hpp>
+#include <UI.Control/Widget/Progress.hpp>
 #include <UI.Control/Widget/Repeater.hpp>
 #include <UI.Control/Widget/Scroller.hpp>
 #include <UI.Control/Widget/Spinner.hpp>
 #include <UI.Control/Widget/Window.hpp>
 #include <UI.Core/Element.hpp>
-#include <UI.Core/Facet/Visual/Bar.hpp>
 #include <UI.Core/Facet/Visual/Caption.hpp>
 #include <UI.Core/Facet/Visual/Look.hpp>
 #include <UI.Core/Facet/Visual/Picture.hpp>
@@ -212,7 +212,7 @@ namespace ZyPlugin::UI
         /// \return The bar.
         Element AddBar(Element Parent, Color Fill, Ref<Element> Caption)
         {
-            const Element Gauge = Parent.Create();
+            const Element Gauge = Progress::Create(Parent, 0.0f, 0.0f, 1.0f, false, "Meter");
 
             Gauge.EditBox().Height = Length::Pixels(18.0f);
 
@@ -220,16 +220,14 @@ namespace ZyPlugin::UI
             Shade.Background = Color(0.11f, 0.13f, 0.16f, 1.0f);
             Shade.Radius     = 7.0f;
 
-            Gauge.Add<Bar>().Fill = Fill;
+            Ref<Look> Bar = * Gauge.GetFirst().Edit<Look>();
+            Bar.Background = Fill;
+            Bar.Radius     = Shade.Radius;
 
             Caption = AddText(Gauge, "", 13.0f, Color::White());
 
             Ref<Box> Shape = Caption.EditBox();
-            Shape.Placement = Position::Absolute;
-            Shape.Left      = Length::Pixels(0.0f);
-            Shape.Top       = Length::Pixels(0.0f);
-            Shape.Right     = Length::Pixels(0.0f);
-            Shape.Bottom    = Length::Pixels(0.0f);
+            Shape.Placement = Position::Overlay;
 
             Caption.Edit<UI::Caption>()->Alignment = Align::Center;
             return Gauge;
@@ -285,12 +283,12 @@ namespace ZyPlugin::UI
             // A caption is formatted again only when a whole number it shows changes.
             Element       HealthText;
             const Element Health = AddBar(Card, Color(0.84f, 0.27f, 0.27f, 1.0f), HealthText);
-            Binder::Attach(Health, "{Player.HealthShare}", Binder::Put<Real32, &Example::SetShare>());
+            Binder::Attach(Health, "{Player.HealthShare}", Binder::Put<Real32, &Progress::SetValue>());
             Binder::Attach(HealthText, "@Card.Health", Binder::PutText<&Label::SetText>());
 
             Element       ManaText;
             const Element Mana = AddBar(Card, Color(0.27f, 0.54f, 0.84f, 1.0f), ManaText);
-            Binder::Attach(Mana, "{Player.ManaShare}", Binder::Put<Real32, &Example::SetShare>());
+            Binder::Attach(Mana, "{Player.ManaShare}", Binder::Put<Real32, &Progress::SetValue>());
             Binder::Attach(ManaText, "@Card.Mana", Binder::PutText<&Label::SetText>());
 
             AddText(Card, "@Card.Actions", 20.0f, Color(0.62f, 0.70f, 0.85f, 1.0f));
@@ -1205,15 +1203,6 @@ namespace ZyPlugin::UI
             {
                 mModel.SetNumber("Ui.Rows", static_cast<Real64>(Repeater::GetRealized(mBag.Find("Items"))));
             }
-        }
-
-        /// \brief Fills a bar to a share.
-        ///
-        /// \param Gauge The bar.
-        /// \param Share The share filled, over nought through one.
-        static void SetShare(Element Gauge, Real32 Share)
-        {
-            Gauge.Edit<Bar>()->Value = Share;
         }
 
         /// \brief Gets a wave rising from nought to one and falling back, once a second.

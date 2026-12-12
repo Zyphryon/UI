@@ -53,7 +53,6 @@ namespace ZyPlugin::UI
             | Skin::Field::Tint
             | Skin::Field::Stroke
             | Skin::Field::StrokeWidth
-            | Skin::Field::Fill
             | Skin::Field::Thumb
             | Skin::Field::ImageTint;
 

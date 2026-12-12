@@ -49,7 +49,6 @@ namespace ZyPlugin::UI
         Adopt(Other.Has(Field::Padding),     Padding,     Other.Padding);
         Adopt(Other.Has(Field::Width),       Width,       Other.Width);
         Adopt(Other.Has(Field::Height),      Height,      Other.Height);
-        Adopt(Other.Has(Field::Fill),        Fill,        Other.Fill);
         Adopt(Other.Has(Field::Thumb),       Thumb,       Other.Thumb);
         Adopt(Other.Has(Field::Alignment),   Alignment,   Other.Alignment);
         Adopt(Other.Has(Field::Gap),         Gap,         Other.Gap);
@@ -182,16 +181,6 @@ namespace ZyPlugin::UI
     {
         Height = Value;
         Mask  |= Field::Height;
-        return (* this);
-    }
-
-    // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
-    // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
-
-    Ref<Skin> Skin::SetFill(Color Value)
-    {
-        Fill  = Value;
-        Mask |= Field::Fill;
         return (* this);
     }
 

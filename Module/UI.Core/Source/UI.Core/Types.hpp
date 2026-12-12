@@ -140,6 +140,7 @@ namespace ZyPlugin::UI
     {
         Flow,            ///< Laid out among its siblings.
         Absolute,        ///< Placed by its distance from the parent's edges, over whatever flows there.
+        Overlay,         ///< Covers the inside of its parent's padding without taking a place in the flow.
     };
 
     /// \brief Represents a size along one axis, in pixels, as a share of the parent, or taken from the content.

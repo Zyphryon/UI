@@ -211,16 +211,16 @@ namespace ZyPlugin::UI
     private:
 
         /// The fields a shadow or a glow may give.
-        static constexpr Array<Text, 4> kHaloFields { "Color", "Offset", "Blur", "Spread" };
+        static constexpr Array<Text, 4> kHaloFields       { "Color", "Offset", "Blur", "Spread" };
 
         /// The fields a gradient may give.
-        static constexpr Array<Text, 3> kGradientFields { "From", "To", "Angle" };
+        static constexpr Array<Text, 3> kGradientFields   { "From", "To", "Angle" };
 
         /// The fields a transition may give.
         static constexpr Array<Text, 3> kTransitionFields { "Duration", "Delay", "Easing" };
 
         /// The fields an image written as an object may give.
-        static constexpr Array<Text, 5> kImageFields { "Source", "Region", "Slice", "Tint", "Layer" };
+        static constexpr Array<Text, 5> kImageFields      { "Source", "Region", "Slice", "Tint", "Layer" };
 
         /// \brief Reads a percentage written as text, as `50%`.
         ///
