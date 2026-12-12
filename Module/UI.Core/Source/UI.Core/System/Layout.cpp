@@ -206,25 +206,10 @@ namespace ZyPlugin::UI
 
     void Layout::Survey(Ref<Pane> Target)
     {
-        // Walked backward so children come first, and what a row asks of its parent waits at its depth.
-        mClimb.Clear();
-
+        // Children come first, so each can mark its parent before the walk reaches it.
         for (UInt32 Row = Target.GetSize(); Row-- > 0;)
         {
-            const UInt32 Depth = Target.Depths[Row];
-
-            if (mClimb.GetSize() < Depth + 2)
-            {
-                mClimb.Advance(Depth + 2 - mClimb.GetSize());
-            }
-
-            Dirty Bits = Target.Marks[Row];
-
-            if (const Dirty Asked = mClimb[Depth + 1]; Asked != Dirty::None)
-            {
-                Bits |= Asked;
-                mClimb[Depth + 1] = Dirty::None;
-            }
+            const Dirty Bits = Target.Marks[Row];
 
             if (!HasAnyBit(Bits, kAsked | kSought))
             {
@@ -238,19 +223,11 @@ namespace ZyPlugin::UI
                 continue;
             }
 
-            if (HasAnyBit(Bits, kAsked))
-            {
-                mClimb[Depth] |= Refit(Target, Row, Bits);
-                Bits = Target.Marks[Row];
-            }
-            else
-            {
-                Target.Marks[Row] = Bits;
-            }
+            const Dirty Asked = HasAnyBit(Bits, kAsked) ? Refit(Target, Row, Bits) : Dirty::None;
 
-            if (HasAnyBit(Bits, kSought))
+            if (const UInt32 Parent = Target.Parents[Row]; Parent != Pane::kNoParent)
             {
-                mClimb[Depth] |= Dirty::Below;
+                Target.Marks[mTree.GetRow(Parent)] |= Dirty::Below | Asked;
             }
         }
     }
@@ -307,14 +284,15 @@ namespace ZyPlugin::UI
 
     Bool Layout::Defers(ConstRef<Pane> Target, UInt32 Row) const
     {
-        if (Target.Spans[Row] != 1 || Target.Parents[Row] == Pane::kNoParent || !mTree.Peek<Caption>(Target.Slots[Row]))
+        if (Target.Spans[Row] != 1 || Target.Parents[Row] == Pane::kNoParent)
         {
             return false;
         }
 
         // A box sized in pixels asks for that size whatever its text, so its text moves nothing past it.
         const UInt32 Above = mTree.GetRow(Target.Parents[Row]);
-        return HasBit(Target.Marks[Above], Dirty::Unseen) && IsFixed(Target.Boxes[Above]);
+        return HasBit(Target.Marks[Above], Dirty::Unseen) && IsFixed(Target.Boxes[Above]) &&
+               mTree.Peek<Caption>(Target.Slots[Row]);
     }
 
     // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
@@ -392,7 +370,7 @@ namespace ZyPlugin::UI
             }
             else
             {
-                Pending = true;
+                Pending = !Text->Font->HasFailed();
             }
         }
 
@@ -405,6 +383,12 @@ namespace ZyPlugin::UI
             {
                 Pending = true;
             }
+        }
+
+        if (IsFixed(Shape))
+        {
+            Target.Sizes[Row] = Vector2(Shape.Width.Value, Shape.Height.Value);
+            return Pending;
         }
 
         const Real32 Room = Along ? Target.Rooms[Row].GetX() : Target.Rooms[Row].GetY();
@@ -420,14 +404,14 @@ namespace ZyPlugin::UI
         {
             ConstRef<Box> Inner = Target.Boxes[Child];
 
-            if (!mAnimator.IsDrawn(Target, Child) || Inner.Placement != Position::Flow)
+            if (Inner.Placement != Position::Flow || !mAnimator.IsDrawn(Target, Child))
             {
                 continue;
             }
 
             const Vector2 Size      = Target.Sizes[Child];
-            const Real32  OuterMain = (Along ? Size.GetX() : Size.GetY()) + MainOf(Along, Inner.Margin);
-            const Real32  OuterSide = (Along ? Size.GetY() : Size.GetX()) + SideOf(Along, Inner.Margin);
+            const Real32  OuterMain = (Along ? Size.GetX() : Size.GetY()) + Thickness(Along, Inner.Margin);
+            const Real32  OuterSide = (Along ? Size.GetY() : Size.GetX()) + Thickness(!Along, Inner.Margin);
 
             if (Wrap && Count > 0 && LineMain + Shape.Gap + OuterMain > Room)
             {
@@ -477,6 +461,12 @@ namespace ZyPlugin::UI
         const Rect Padded = Roll ? Bounds - Rect(0.0f, 0.0f, Roll->Gutter, 0.0f) : Bounds;
         const Bool Along  = (Shape.Flow == Direction::Row);
 
+        if (End == Row + 1 && !Roll && !Shape.Wrap && !mTree.Peek<Caption>(Slot))
+        {
+            Target.Rooms[Row] = Bounds.GetSize();
+            return false;
+        }
+
         // One scrolling sideways lays its content out as wide as it asks, when that is wider than the element.
         const Real32 Wide  = (Roll && Roll->Horizontal && !Shape.Wrap) ? Breadth(Target, Row) : 0.0f;
         Rect         Inner = Padded;
@@ -492,7 +482,6 @@ namespace ZyPlugin::UI
         const Bool              Fits   = Text && (Text->Breaks || Text->Overflow == Overflow::Ellipsis);
         const Bool              Fitted = (Fits && !Text->Holds(Room.GetX())) || Shape.Wrap;
         const Vector2           Before = Target.Rooms[Row];
-        const Bool              Moved  = Room.GetDistanceChebyshev(Before) > 0.5f;
 
         Target.Rooms[Row] = Room;
 
@@ -524,14 +513,21 @@ namespace ZyPlugin::UI
             {
                 ConstRef<Box> Next = Target.Boxes[Child];
 
-                if (!mAnimator.IsDrawn(Target, Child) || Next.Placement != Position::Flow)
+                if (!mAnimator.IsDrawn(Target, Child))
                 {
                     continue;
                 }
 
+                // An absolute child stands against the parent's own box, independent of wrapping and scrolling.
+                if (Next.Placement == Position::Absolute)
+                {
+                    Place(Target, Child, Frame);
+                    continue;
+                }
+
                 const Vector2 Size  = Target.Sizes[Child];
-                const Real32  Base  = BaseOf(Along, Next, Size, RoomMain);
-                const Real32  Outer = Base + MainOf(Along, Next.Margin);
+                const Real32  Base  = Basis(Along, Next, Size, RoomMain);
+                const Real32  Outer = Base + Thickness(Along, Next.Margin);
 
                 if (Shape.Wrap && Count > 0 && Used + Shape.Gap + Outer > RoomMain)
                 {
@@ -542,7 +538,7 @@ namespace ZyPlugin::UI
                 Used   += (Count > 0 ? Shape.Gap : 0.0f) + Outer;
                 Shares += Next.Grow;
                 Weight += Next.Shrink * Base;
-                Cross   = Max(Cross, (Along ? Size.GetY() : Size.GetX()) + SideOf(Along, Next.Margin));
+                Cross   = Max(Cross, (Along ? Size.GetY() : Size.GetX()) + Thickness(!Along, Next.Margin));
                 ++Count;
             }
 
@@ -586,16 +582,14 @@ namespace ZyPlugin::UI
             {
                 ConstRef<Box> Next = Target.Boxes[Child];
 
-                if (!mAnimator.IsDrawn(Target, Child) || Next.Placement != Position::Flow)
+                if (Next.Placement != Position::Flow || !mAnimator.IsDrawn(Target, Child))
                 {
                     continue;
                 }
 
                 const Vector2   Size   = Target.Sizes[Child];
                 ConstRef<Edges> Margin = Next.Margin;
-                const Real32    Base   = BaseOf(Along, Next, Size, RoomMain);
-
-                Real32 Extent = Base;
+                Real32          Extent = Basis(Along, Next, Size, RoomMain);
 
                 if (Shares > 0.0f && Free > 0.0f)
                 {
@@ -607,7 +601,7 @@ namespace ZyPlugin::UI
                 }
 
                 ConstRef<Length> Across = Along ? Next.Height : Next.Width;
-                const Real32     Space  = LineSide - SideOf(Along, Margin);
+                const Real32     Space  = LineSide - Thickness(!Along, Margin);
                 const Real32     Wanted = Along ? Size.GetY() : Size.GetX();
                 const Bool       Fills  = Across.IsAuto() && Shape.Items == Align::Stretch;
                 const Real32     Thick  = Fills ? Max(Space, 0.0f) : Across.Resolve(RoomSide, Wanted);
@@ -633,7 +627,7 @@ namespace ZyPlugin::UI
                 Target.Frames[Child] = Placed;
                 Bottom    = Max(Bottom, Placed.GetMaximumY() + Margin.Bottom);
                 Right     = Max(Right, Placed.GetMaximumX() + Margin.Right);
-                Pen      += Extent + MainOf(Along, Margin) + Shape.Gap + Between;
+                Pen      += Extent + Thickness(Along, Margin) + Shape.Gap + Between;
             }
 
             LineStart += LineSide + Shape.Gap;
@@ -663,15 +657,7 @@ namespace ZyPlugin::UI
             }
         }
 
-        // Elements that stand over the flow are placed against the element's own box, however it scrolled.
-        for (UInt32 Child = Row + 1; Child < End; Child += Target.Spans[Child])
-        {
-            if (mAnimator.IsDrawn(Target, Child) && Target.Boxes[Child].Placement == Position::Absolute)
-            {
-                Place(Target, Child, Frame);
-            }
-        }
-        return Fitted && Moved;
+        return Fitted && Room.GetDistanceChebyshev(Before) > 0.5f;
     }
 
     // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
@@ -687,7 +673,8 @@ namespace ZyPlugin::UI
         Words.Extent = Ruler::Wrap(Source, Words.Content, Words.Size, Allowed, Words.Lines, Words.Widths,
                                    Words.Natural);
 
-        if (Cuts && Ruler::Ellipsize(Source, Words.Size, Width, Words.Lines, Words.Widths))
+        if (Cuts && Words.Extent.GetX() > Width &&
+            Ruler::Ellipsize(Source, Words.Size, Width, Words.Lines, Words.Widths))
         {
             Words.Natural = kMaximum<Real32>;
         }
@@ -707,7 +694,7 @@ namespace ZyPlugin::UI
         {
             ConstRef<Box> Inner = Target.Boxes[Child];
 
-            if (!mAnimator.IsDrawn(Target, Child) || Inner.Placement != Position::Flow)
+            if (Inner.Placement != Position::Flow || !mAnimator.IsDrawn(Target, Child))
             {
                 continue;
             }
@@ -733,23 +720,15 @@ namespace ZyPlugin::UI
     // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
     // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
 
-    Real32 Layout::MainOf(Bool Row, ConstRef<Edges> Margin)
+    Real32 Layout::Thickness(Bool Horizontal, ConstRef<Edges> Margin)
     {
-        return Row ? Margin.Left + Margin.Right : Margin.Top + Margin.Bottom;
+        return Horizontal ? Margin.Left + Margin.Right : Margin.Top + Margin.Bottom;
     }
 
     // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
     // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
 
-    Real32 Layout::SideOf(Bool Row, ConstRef<Edges> Margin)
-    {
-        return Row ? Margin.Top + Margin.Bottom : Margin.Left + Margin.Right;
-    }
-
-    // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
-    // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
-
-    Real32 Layout::BaseOf(Bool Row, ConstRef<Box> Shape, Vector2 Measured, Real32 Room)
+    Real32 Layout::Basis(Bool Row, ConstRef<Box> Shape, Vector2 Measured, Real32 Room)
     {
         ConstRef<Length> Size = Shape.Basis.IsAuto() ? (Row ? Shape.Width : Shape.Height) : Shape.Basis;
         return Size.Resolve(Room, Row ? Measured.GetX() : Measured.GetY());
@@ -800,7 +779,7 @@ namespace ZyPlugin::UI
         // A picture asks for the pixels it shows, so a frame of a sheet asks for the frame's size alone.
         if (!Image->Source->HasCompleted())
         {
-            return true;
+            return !Image->Source->HasFailed();
         }
 
         Content = Vector2(Image->Source->GetWidth(), Image->Source->GetHeight()) * Image->Region.GetSize();

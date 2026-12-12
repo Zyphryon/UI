@@ -177,7 +177,7 @@ namespace ZyPlugin::UI
 
         // A press soon after the last of its button, on the same control and about the same place, counts on from it.
         Ref<Streak> Run   = mStreaks[Index];
-        const Bool  Close = mPointer.GetDistance(Run.At) < kThreshold;
+        const Bool  Close = mPointer.GetDistanceSquared(Run.At) < kThreshold * kThreshold;
         const Bool  Again = (Target == Run.On) && mClock - Run.Time <= kRepeat && Close;
 
         Run.Count = Again ? Run.Count + 1 : 1;
@@ -188,7 +188,7 @@ namespace ZyPlugin::UI
         // Moving the focus runs code that may destroy what was pressed.
         Bool Stopped = false;
 
-        if (Target.IsValid() && mOwner.IsAlive(Target))
+        if (mOwner.IsAlive(Target))
         {
             // Only the left button lights a control, and another holds and counts only on one taking every button.
             const Bool Left  = (Button == ZyInput::Button::Left);
@@ -613,38 +613,44 @@ namespace ZyPlugin::UI
             UInt32         Found  = Pane::kNoParent;
             const Handle   Root   = mOwner.GetHandle(Target.Slots[0]);
 
-            if (Target.Band.Has(Layer::Trait::Overlay) || Root == mDispatcher.GetBackdrop())
+            if (Target.Band.Has(Layer::Trait::Overlay) || Root == mDispatcher.GetBackdrop() || Target.IsHidden(0))
             {
                 continue;
             }
 
             for (UInt32 Row = 0; Row < Target.GetSize(); ++Row)
             {
-                const UInt32           Slot  = Target.Slots[Row];
-                const Rect             Frame = Target.Frames[Row];
-                const ConstPtr<Look>   Shade = mOwner.Peek<Look>(Slot);
-                const ConstPtr<Scroll> Roll  = mOwner.Peek<Scroll>(Slot);
-                const Bool             Cuts  = (Shade && Shade->Clip) || Roll;
-                const Bool             Over  = Within(Frame, Shade ? Shade->Radius : 0.0f, Point);
+                const UInt32         Slot  = Target.Slots[Row];
+                const Rect           Frame = Target.Frames[Row];
+                const ConstPtr<Look> Shade = mOwner.Peek<Look>(Slot);
 
-                // Hidden or faded out it is not there, and when it cuts what it holds nothing outside its box is.
-                if (Target.IsHidden(Row) || (Shade && Shade->Opacity <= 0.0f) || (Cuts && !Over))
+                if (Target.IsHidden(Row) || (Shade && Shade->Opacity <= 0.0f))
                 {
                     Row += Target.Spans[Row] - 1;
+                    continue;
+                }
+
+                // A child may lie outside its parent unless the parent clips it.
+                if (!Within(Frame, Shade ? Shade->Radius : 0.0f, Point))
+                {
+                    if (Target.Spans[Row] > 1 && ((Shade && Shade->Clip) || mOwner.Peek<Scroll>(Slot)))
+                    {
+                        Row += Target.Spans[Row] - 1;
+                    }
                     continue;
                 }
 
                 // Only what draws, or holds a kind of facet that answers the pointer, stops it.
                 const ConstPtr<Effect>   Extra = mOwner.Peek<Effect>(Slot);
                 const ConstPtr<Backdrop> Layer = mOwner.Peek<Backdrop>(Slot);
+                const ConstPtr<Scroll>   Roll  = mOwner.Peek<Scroll>(Slot);
                 const Real32             Top   = Frame.GetMinimumY() + Target.Boxes[Row].Padding.Top;
 
                 const Bool Inked = Shade && (Shade->Background.GetAlpha() > 0.0f || Shade->BorderWidth > 0.0f);
                 const Bool Shown = (Extra && Extra->Fill.IsVisible()) || (Layer && Layer->Source);
-                const Bool Thumb = Roll && Roll->GetTrack(Frame, Top).Contains(Point);
-                const Bool Solid = mOwner.IsInteractive(Slot) || Inked || Shown || mOwner.Peek<Picture>(Slot) || Thumb;
 
-                if (Over && Solid)
+                if (mOwner.IsInteractive(Slot) || Inked || Shown || mOwner.Peek<Picture>(Slot) ||
+                    (Roll && Roll->GetTrack(Frame, Top).Contains(Point)))
                 {
                     Found = Row;
                 }
@@ -665,7 +671,7 @@ namespace ZyPlugin::UI
             }
 
             // A modal pane holds the pointer, so whatever stands behind it is out of reach.
-            if (Target.Band.Has(Layer::Trait::Modal) && !Target.IsHidden(0) && !mDispatcher.IsOwned(Root))
+            if (Target.Band.Has(Layer::Trait::Modal) && !mDispatcher.IsOwned(Root))
             {
                 mBlocked = true;
                 return Handle();
@@ -679,8 +685,6 @@ namespace ZyPlugin::UI
 
     void Pointer::Dismiss()
     {
-        const Handle Over = mOver.IsValid() ? mOwner.GetRoot(mOver) : Handle();
-
         for (const UInt16 Index : mOwner.GetOrder())
         {
             ConstRef<Pane> Target = mOwner.GetPane(Index);
@@ -697,10 +701,9 @@ namespace ZyPlugin::UI
 
             // A press on the popup, or on the opener of one not summoned at the pointer, is left to them to handle.
             const Bool Linked = !Summoned && Opener && mOwner.IsAlive(Opener->Owner);
-            const Bool Beyond = Linked && mDispatcher.IsOpenedFrom(mOver, Opener->Owner);
-            const Bool Kept   = Root == Over || mDispatcher.IsOpenedFrom(mOver, Root) || Beyond;
+            const Bool Kept   = Linked && mDispatcher.IsOpenedFrom(mOver, Opener->Owner);
 
-            if (!Kept)
+            if (!Kept && !mDispatcher.IsOpenedFrom(mOver, Root))
             {
                 mOwner.SetState(Root, State::Hidden, true);
             }
@@ -786,12 +789,16 @@ namespace ZyPlugin::UI
             const Real32 Offset  = Clamp(Found->Offset - Down * kNotch, 0.0f, Limit);
             const Real32 Shifted = Clamp(Found->OffsetX + Across * kNotch, 0.0f, LimitX);
             const Real32 OffsetX = Found->Horizontal ? Shifted : Found->OffsetX;
+            const Bool   Follow  = Found->Follow && Down <= 0.0f;
 
-            // The innermost one takes the turn, and stops following its end once moved up.
-            const Ptr<Scroll> Moved = mOwner.Edit<Scroll>(Current);
-            Moved->Offset  = Offset;
-            Moved->OffsetX = OffsetX;
-            Moved->Follow  = Moved->Follow && Down <= 0.0f;
+            // The innermost one takes the turn even at its limit, where nothing needs laying out again.
+            if (Offset != Found->Offset || OffsetX != Found->OffsetX || Follow != Found->Follow)
+            {
+                const Ptr<Scroll> Moved = mOwner.Edit<Scroll>(Current);
+                Moved->Offset  = Offset;
+                Moved->OffsetX = OffsetX;
+                Moved->Follow  = Follow;
+            }
             return;
         }
     }
@@ -839,7 +846,7 @@ namespace ZyPlugin::UI
 
     void Pointer::Slide()
     {
-        const ConstPtr<Scroll> Found = mOwner.IsAlive(mGrip) ? mOwner.Get<Scroll>(mGrip) : nullptr;
+        const ConstPtr<Scroll> Found = mOwner.Get<Scroll>(mGrip);
 
         if (!Found)
         {
@@ -858,11 +865,16 @@ namespace ZyPlugin::UI
         }
 
         // The thumb's top goes where the pointer is less the place it was taken by, held within the track.
-        const Real32 Share = Clamp((mPointer.GetY() - mGrab - Top) / Travel, 0.0f, 1.0f);
+        const Real32 Share  = Clamp((mPointer.GetY() - mGrab - Top) / Travel, 0.0f, 1.0f);
+        const Real32 Offset = Share * Limit;
+        const Bool   Follow = Found->Follow && Share >= 1.0f;
 
-        const Ptr<Scroll> Moved = mOwner.Edit<Scroll>(mGrip);
-        Moved->Offset = Share * Limit;
-        Moved->Follow = Moved->Follow && Share >= 1.0f;
+        if (Offset != Found->Offset || Follow != Found->Follow)
+        {
+            const Ptr<Scroll> Moved = mOwner.Edit<Scroll>(mGrip);
+            Moved->Offset = Offset;
+            Moved->Follow = Follow;
+        }
     }
 
     // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
@@ -878,15 +890,15 @@ namespace ZyPlugin::UI
 
     Bool Pointer::Within(Rect Frame, Real32 Radius, Vector2 Point)
     {
-        const Real32 Round  = Min(Radius, Frame.GetWidth() * 0.5f, Frame.GetHeight() * 0.5f);
-        const Bool   Inside = Frame.Contains(Point);
+        const Bool Inside = Frame.Contains(Point);
 
-        if (!Inside || Round <= 0.0f)
+        if (!Inside || Radius <= 0.0f)
         {
             return Inside;
         }
 
-        const Rect Inner = Frame.Contract(Round);
-        return (Point - Inner.GetNearest(Point)).GetLengthSquared() <= Round * Round;
+        const Real32 Round = Min(Radius, Frame.GetWidth() * 0.5f, Frame.GetHeight() * 0.5f);
+        const Rect   Inner = Frame.Contract(Round);
+        return Point.GetDistanceSquared(Inner.GetNearest(Point)) <= Round * Round;
     }
 }

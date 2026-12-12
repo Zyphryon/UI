@@ -175,7 +175,10 @@ namespace ZyPlugin::UI
 
             if (Widths[Line] <= Width + 0.01f)
             {
-                Result.Append(Row);
+                if (Cut)
+                {
+                    Result.Append(Row);
+                }
             }
             else
             {
@@ -212,13 +215,25 @@ namespace ZyPlugin::UI
                     }
                 }
 
+                Widths[Line] = (Reach + Tail) * Size;
+
+                if (Widths.GetSize() == 1)
+                {
+                    Lines.Truncate(Kept);
+                    Lines.Append(Mark);
+                    return true;
+                }
+
+                if (!Cut)
+                {
+                    Result.Append(Text(Lines).Slice(0, Start));
+                    Cut = true;
+                }
                 Result.Append(Row.Slice(0, Kept));
                 Result.Append(Mark);
-                Widths[Line] = (Reach + Tail) * Size;
-                Cut          = true;
             }
 
-            if (End < Lines.GetSize())
+            if (Cut && End < Lines.GetSize())
             {
                 Result.Append('\n');
             }
@@ -284,12 +299,24 @@ namespace ZyPlugin::UI
 
     UInt32 Ruler::GetLine(ConstRef<Block> Shape, UInt Offset)
     {
-        // The starts climb from zero, so the line is the last one starting at or before the place.
-        const SInt Line = Shape.Starts.FindLast([Offset](UInt32 Start)
+        // Selection places both edges of every line, so search the sorted starts without scanning the text again.
+        UInt First = 0;
+        UInt Last  = Shape.Starts.GetSize();
+
+        while (First + 1 < Last)
         {
-            return Start <= Offset;
-        });
-        return static_cast<UInt32>(Max<SInt>(Line, 0));
+            const UInt Middle = First + (Last - First) / 2;
+
+            if (Shape.Starts[Middle] <= Offset)
+            {
+                First = Middle;
+            }
+            else
+            {
+                Last = Middle;
+            }
+        }
+        return static_cast<UInt32>(First);
     }
 
     // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
@@ -366,7 +393,6 @@ namespace ZyPlugin::UI
         {
             const UInt   At        = Cursor;
             const UInt32 Codepoint = Unicode::Decode(Content, Cursor);
-            const Real32 Step      = Advance(Source, Codepoint);
 
             if constexpr (Copied)
             {
@@ -392,6 +418,8 @@ namespace ZyPlugin::UI
                 continue;
             }
 
+            const Real32 Step = Advance(Source, Codepoint);
+
             if (Step == kNone)
             {
                 if constexpr (Copied)
@@ -414,7 +442,6 @@ namespace ZyPlugin::UI
                 Lines[Break] = '\n';
 
                 End      -= BreakResume;
-                Reach     = Max(Reach - BreakResume, 0.0f);
                 Breakable = false;
                 Broke     = true;
             }

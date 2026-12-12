@@ -141,7 +141,7 @@ namespace ZyPlugin::UI
         ///
         /// \param Target The pane holding the element.
         /// \param Row    The row of the element.
-        /// \return `true` if a font or an image it measures has not loaded yet, `false` otherwise.
+        /// \return `true` if a font or an image it measures is still loading, `false` otherwise.
         Bool Measure(Ref<Pane> Target, UInt32 Row);
 
         /// \brief Places the children of an element within the box it was laid out in.
@@ -177,19 +177,12 @@ namespace ZyPlugin::UI
         /// \return `true` if it is, `false` otherwise.
         static Bool IsFixed(ConstRef<Box> Shape);
 
-        /// \brief Gets the margin an element takes along the axis its parent lays it out on.
+        /// \brief Gets the total margin on one axis.
         ///
-        /// \param Row    `true` to lay out in a row, `false` in a column.
-        /// \param Margin The margin of the element.
-        /// \return The margin on both sides along the axis, in pixels.
-        static Real32 MainOf(Bool Row, ConstRef<Edges> Margin);
-
-        /// \brief Gets the margin an element takes across the axis its parent lays it out on.
-        ///
-        /// \param Row    `true` to lay out in a row, `false` in a column.
-        /// \param Margin The margin of the element.
-        /// \return The margin on both sides across the axis, in pixels.
-        static Real32 SideOf(Bool Row, ConstRef<Edges> Margin);
+        /// \param Horizontal `true` for the left and right sides, `false` for the top and bottom.
+        /// \param Margin     The margin of the element.
+        /// \return The sum of both sides, in pixels.
+        static Real32 Thickness(Bool Horizontal, ConstRef<Edges> Margin);
 
         /// \brief Gets the size an element starts from along its parent's axis, before it grows or shrinks.
         ///
@@ -198,7 +191,7 @@ namespace ZyPlugin::UI
         /// \param Measured The size the element asked for, in pixels.
         /// \param Room     The room along the axis, which a share is taken of, in pixels.
         /// \return The size, in pixels.
-        static Real32 BaseOf(Bool Row, ConstRef<Box> Shape, Vector2 Measured, Real32 Room);
+        static Real32 Basis(Bool Row, ConstRef<Box> Shape, Vector2 Measured, Real32 Room);
 
         /// \brief Places an element standing over its parent along one axis, by its distance from either edge.
         ///
@@ -230,7 +223,7 @@ namespace ZyPlugin::UI
         /// \param Target  The pane holding the element.
         /// \param Row     The row of the element.
         /// \param Content Receives the size the picture asks for, once its image has loaded.
-        /// \return `true` if its image has not loaded yet, `false` otherwise.
+        /// \return `true` if its image is still loading, `false` otherwise.
         static Bool MeasurePicture(Ref<Tree> Owner, ConstRef<Pane> Target, UInt32 Row, Ref<Vector2> Content);
 
         /// \brief Places an element that stands over its parent, by its distance from the parent's edges.
@@ -250,7 +243,6 @@ namespace ZyPlugin::UI
         Vector2          mSize;
         Sequence<UInt32> mFits;
         Sequence<UInt32> mWaiting;
-        Sequence<Dirty>  mClimb;
         Sequence<Probe>  mProbes;
     };
 }
