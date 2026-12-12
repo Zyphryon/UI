@@ -66,5 +66,8 @@ namespace ZyPlugin::UI
 
         /// `true` to show the image upside down, its last row at the top, `false` to show it as stored.
         Bool                       Flip    = false;
+
+        /// `true` to show the image turned a quarter clockwise, its sides swapped, `false` to show it as stored.
+        Bool                       Turn    = false;
     };
 }

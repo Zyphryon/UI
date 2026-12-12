@@ -122,6 +122,12 @@ namespace ZyPlugin::UI
         /// \param Flip   `true` to show its last row at the top, `false` to show it as it is.
         static void SetFlip(Element Target, Bool Flip);
 
+        /// \brief Sets whether the picture is shown turned a quarter clockwise.
+        ///
+        /// \param Target The image turned or not.
+        /// \param Turn   `true` to show it turned with its sides swapped, `false` to show it as it is.
+        static void SetTurn(Element Target, Bool Turn);
+
     private:
 
         /// \brief Changes one field of an image's picture, marking the image only when the field held another value.

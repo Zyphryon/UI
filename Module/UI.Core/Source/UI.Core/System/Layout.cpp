@@ -804,6 +804,11 @@ namespace ZyPlugin::UI
         }
 
         Content = Vector2(Image->Source->GetWidth(), Image->Source->GetHeight()) * Image->Region.GetSize();
+
+        if (Image->Turn)
+        {
+            Content = Vector2(Content.GetY(), Content.GetX());
+        }
         return false;
     }
 

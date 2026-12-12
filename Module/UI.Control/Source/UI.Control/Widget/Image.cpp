@@ -90,6 +90,7 @@ namespace ZyPlugin::UI
         Shown.Fit    = ZyEnum::Cast(Markup::GetText(Node, "Fit"), Fit::Stretch);
         Shown.Opaque = Markup::GetBool(Node, "Opaque");
         Shown.Flip   = Markup::GetBool(Node, "Flip");
+        Shown.Turn   = Markup::GetBool(Node, "Turn");
 
         // The markup outlives every element it builds, so a binding may load through it later.
         const Ptr<Markup> Loader = AddressOf(Reader);
@@ -123,6 +124,7 @@ namespace ZyPlugin::UI
 
         // A list mixing art whose alpha is coverage with art whose alpha carries data, as a height, picks per row.
         Reader.Bind(Result, Node, "Opaque", Binder::Put<Bool, &Image::SetOpaque>());
+        Reader.Bind(Result, Node, "Turn", Binder::Put<Bool, &Image::SetTurn>());
         return Result;
     }
 
@@ -229,6 +231,14 @@ namespace ZyPlugin::UI
     void Image::SetFlip(Element Target, Bool Flip)
     {
         Change(Target, &Picture::Flip, Flip, Dirty::Paint);
+    }
+
+    // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
+    // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
+
+    void Image::SetTurn(Element Target, Bool Turn)
+    {
+        Change(Target, &Picture::Turn, Turn, Dirty::Measure | Dirty::Paint);
     }
 
     // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-

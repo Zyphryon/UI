@@ -593,9 +593,21 @@ namespace ZyPlugin::UI
             return;
         }
 
-        const Color Tint = Color::Fade(Image->Tint, Element.Opacity);
-        Rect        Part = Image->Region;
-        const Rect  Box  = FitOf(Element.Frame, Size * Part.GetSize(), Image->Fit, Part);
+        const Color Tint  = Color::Fade(Image->Tint, Element.Opacity);
+        Rect        Frame = Element.Frame;
+        Rect        Part  = Image->Region;
+
+        if (Image->Turn)
+        {
+            const Vector2 Middle = Frame.GetCenter();
+            const Vector2 Half   = Vector2(Frame.GetHeight(), Frame.GetWidth()) * 0.5f;
+            Frame = Rect(Middle - Half, Middle + Half);
+
+            Canvas.PushTransform(
+                Matrix3x2::FromTransform(Middle, Middle, Vector2(1.0f, 1.0f), Angle::FromDegrees(90.0f)));
+        }
+
+        const Rect Box = FitOf(Frame, Size * Part.GetSize(), Image->Fit, Part);
 
         // A texture of no known size has no border to keep, so only an image is ever sliced.
         if (Image->Slice.IsEmpty() || !Image->Source)
@@ -605,6 +617,11 @@ namespace ZyPlugin::UI
         else
         {
             Canvas.DrawSliced(Texture, Size, Box, Image->Region, Image->Slice, Tint);
+        }
+
+        if (Image->Turn)
+        {
+            Canvas.PopTransform();
         }
     }
 
