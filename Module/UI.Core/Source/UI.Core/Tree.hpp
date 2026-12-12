@@ -222,10 +222,7 @@ namespace ZyPlugin::UI
         {
             const UInt32 Index = Services::Index<Type>();
 
-            if (Index >= mServices.GetSize())
-            {
-                mServices.Advance(Index + 1 - mServices.GetSize());
-            }
+            mServices.Expand(Index + 1);
 
             const Ptr<Kept<Type>> Made = new Kept<Type>(Forward<Arguments>(Parameters)...);
             mServices[Index] = Unique<Service>(Made);

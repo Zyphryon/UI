@@ -75,14 +75,14 @@ namespace ZyPlugin::UI
 
     private:
 
-        /// \brief Represents a row whose descendants take its states, for a walk that dresses a pane.
-        struct Owner final
+        /// \brief Records what a slot's current occupant wore on its last pass.
+        struct Record final
         {
-            /// The row past the last one it holds.
-            UInt32 End  = 0;
+            /// The element dressed, including its generation.
+            Handle      Element;
 
-            /// The states its descendants take.
-            State  Bits = State::None;
+            /// The fields to restore if the next style drops them.
+            Skin::Field Mask = Skin::Field::None;
         };
 
         /// \brief Gives an element the values a skin gives.
@@ -90,7 +90,8 @@ namespace ZyPlugin::UI
         /// \param Target The pane holding the element.
         /// \param Row    The row of the element in that pane.
         /// \param Values The skin the element's style and states resolve to.
-        void Wear(Ref<Pane> Target, UInt32 Row, ConstRef<Skin> Values);
+        /// \param Dressed `true` to allow transitions, `false` on the first pass.
+        void Wear(Ref<Pane> Target, UInt32 Row, ConstRef<Skin> Values, Bool Dressed);
 
         /// \brief Gives an element the values of a skin that lay it out, which never move.
         ///
@@ -98,19 +99,6 @@ namespace ZyPlugin::UI
         /// \param Row    The row of the element in that pane.
         /// \param Values The skin the element's style and states resolve to.
         void Fit(Ref<Pane> Target, UInt32 Row, ConstRef<Skin> Values);
-
-        /// \brief Records an element as dressed.
-        ///
-        /// \param Element The element just dressed.
-        /// \return `true` if it had been dressed before, `false` otherwise.
-        Bool Remember(Handle Element);
-
-        /// \brief Records the values an element's new skin gives, before it is worn.
-        ///
-        /// \param Element The element about to wear the new skin.
-        /// \param Given   The values the new skin gives, or none when its style is not found.
-        /// \return The values the last skin it wore gave and the new one does not.
-        Skin::Field Renew(Handle Element, Skin::Field Given);
 
         /// \brief Queues the sound of a pane being shown or hidden, when its root was last seen the other way.
         ///
@@ -122,14 +110,13 @@ namespace ZyPlugin::UI
         // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
         // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
 
-        Ref<Tree>             mTree;
-        Ref<Animator>         mAnimator;
-        ConstPtr<Theme>       mTheme;
-        UInt32                mVersion;
-        Sequence<Owner>       mOwners;
-        Sequence<Handle>      mDressed;
-        Sequence<Skin::Field> mWorn;
-        Sequence<Handle>      mShown;
-        Sequence<Chime>       mChimes;
+        Ref<Tree>        mTree;
+        Ref<Animator>    mAnimator;
+        ConstPtr<Theme>  mTheme;
+        UInt32           mVersion;
+        Sequence<State>  mStates;
+        Sequence<Record> mWorn;
+        Sequence<Handle> mShown;
+        Sequence<Chime>  mChimes;
     };
 }

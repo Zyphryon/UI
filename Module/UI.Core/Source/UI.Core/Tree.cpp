@@ -208,9 +208,17 @@ namespace ZyPlugin::UI
     UInt32 Tree::GetIndex(Handle Element) const
     {
         const Handle Parent = GetParent(Element);
-        UInt32       Index  = 0;
 
-        for (Handle Sibling = GetFirst(Parent); Sibling.IsValid() && Sibling != Element; Sibling = GetNext(Sibling))
+        if (!Parent.IsValid())
+        {
+            return 0;
+        }
+
+        ConstRef<Pane> Pane  = Locate(Element);
+        const UInt32   Row   = mSlots[Element.GetSlot()].Row;
+        UInt32         Index = 0;
+
+        for (UInt32 Child = mSlots[Parent.GetSlot()].Row + 1; Child < Row; Child += Pane.Spans[Child])
         {
             ++Index;
         }
@@ -363,7 +371,6 @@ namespace ZyPlugin::UI
 
         mSlots[Slot].Row  = kNone;
         mSlots[Slot].Pane = Pane;
-        mSlots[Slot].Facets.Reset();
         return Slot;
     }
 
@@ -482,6 +489,12 @@ namespace ZyPlugin::UI
         {
             Pane.Rotate(Target, Row, Row + Count);
             Renumber(Pane, Target, Row + Count);
+        }
+
+        if (Old != Parent.GetSlot())
+        {
+            const UInt32 First = mSlots[Element.GetSlot()].Row;
+            Pane.Restyle(First, First + Count);
         }
 
         Pane.Marks[mSlots[Old].Row]              |= Dirty::Measure;

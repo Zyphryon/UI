@@ -66,27 +66,35 @@ namespace ZyPlugin::UI
         Target.Styled = false;
 
         const UInt32 Size = Target.GetSize();
-        mOwners.Clear();
+        mStates.Clear();
 
         for (UInt32 Row = 0; Row < Size; ++Row)
         {
-            while (!mOwners.IsEmpty() && Row >= mOwners.GetBack().End)
+            const Bool Marked = HasBit(Target.Marks[Row], Dirty::Style);
+            const Bool Parent = Target.Spans[Row] > 1;
+
+            if (!Marked && !Parent)
             {
-                mOwners.RemoveLast();
+                continue;
             }
 
-            // A control wears its own states, and every part beneath it wears the control's as well.
-            const UInt32 Slot      = Target.Slots[Row];
-            const Bool   Controls  = mTree.Peek<Control>(Slot) != nullptr;
-            const State  Inherited = (Controls || mOwners.IsEmpty()) ? State::None : mOwners.GetBack().Bits;
-            const State  Current   = Target.States[Row] | Inherited;
+            // A control starts a new set of states, and its parts inherit them down the tree.
+            const UInt32 Slot    = Target.Slots[Row];
+            const UInt32 Depth   = Target.Depths[Row];
+            State        Current = Target.States[Row];
 
-            if (Target.Spans[Row] > 1)
+            if (Depth && !mTree.Peek<Control>(Slot))
             {
-                mOwners.Append(Row + Target.Spans[Row], Current);
+                Current |= mStates[Depth - 1];
             }
 
-            if (!HasBit(Target.Marks[Row], Dirty::Style))
+            if (Parent)
+            {
+                mStates.Expand(Depth + 1);
+                mStates[Depth] = Current;
+            }
+
+            if (!Marked)
             {
                 continue;
             }
@@ -99,16 +107,26 @@ namespace ZyPlugin::UI
                 Announce(Target);
             }
 
+            const Handle Element = mTree.GetHandle(Slot);
+            const Bool   Dressed = Slot < mWorn.GetSize() && mWorn[Slot].Element == Element;
+
+            if (!Target.Styles[Row] && !Dressed)
+            {
+                continue;
+            }
+
             Skin       Values;
             const Bool Resolved = Target.Styles[Row] && mTheme->Resolve(Target.Styles[Row], Current, Values);
 
-            // What the last skin gave and this one does not goes back to its default.
-            const Skin::Field Dropped = Renew(mTree.GetHandle(Slot), Resolved ? Values.Mask : Skin::Field::None);
+            // A reused slot starts fresh, and a style dropping a field restores its default.
+            const Skin::Field Last = Dressed ? mWorn[Slot].Mask : Skin::Field::None;
 
-            if (Resolved || Dropped != Skin::Field::None)
+            if (Resolved || Last != Skin::Field::None)
             {
-                Values.Mask |= Dropped;
-                Wear(Target, Row, Values);
+                mWorn.Expand(Slot + 1);
+                mWorn[Slot]  = Record(Element, Values.Mask & ~Motion::kDriven);
+                Values.Mask |= Last;
+                Wear(Target, Row, Values, Dressed);
             }
         }
     }
@@ -124,11 +142,10 @@ namespace ZyPlugin::UI
     // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
     // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
 
-    void Dresser::Wear(Ref<Pane> Target, UInt32 Row, ConstRef<Skin> Values)
+    void Dresser::Wear(Ref<Pane> Target, UInt32 Row, ConstRef<Skin> Values, Bool Dressed)
     {
         const UInt32 Slot    = Target.Slots[Row];
         const Handle Element = mTree.GetHandle(Slot);
-        const Bool   Dressed = Remember(Element);
 
         Fit(Target, Row, Values);
 
@@ -197,37 +214,6 @@ namespace ZyPlugin::UI
             Target.Marks[Row] |= Dirty::Measure;
             Target.Stale       = true;
         }
-    }
-
-    // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
-    // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
-
-    Bool Dresser::Remember(Handle Element)
-    {
-        const UInt32 Slot = Element.GetSlot();
-
-        // Kept by slot with the generation, so an element made in a slot another left is never taken for it.
-        mDressed.Expand(Slot + 1);
-
-        const Bool Before = (mDressed[Slot] == Element);
-        mDressed[Slot] = Element;
-        return Before;
-    }
-
-    // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
-    // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
-
-    Skin::Field Dresser::Renew(Handle Element, Skin::Field Given)
-    {
-        const UInt32 Slot = Element.GetSlot();
-        mWorn.Expand(Slot + 1);
-
-        // Only a new style or theme drops values, since a slot another element left wore nothing.
-        const Bool        Same = Slot < mDressed.GetSize() && mDressed[Slot] == Element;
-        const Skin::Field Last = Same ? mWorn[Slot] : Skin::Field::None;
-
-        mWorn[Slot] = Given & ~Motion::kDriven;
-        return Last & ~Given;
     }
 
     // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-

@@ -214,10 +214,7 @@ namespace ZyPlugin::UI
         {
             const UInt32 Page = Slot / kPageSize;
 
-            if (Page >= mPages.GetSize())
-            {
-                mPages.Advance(Page + 1 - mPages.GetSize());
-            }
+            mPages.Expand(Page + 1);
 
             // A new page comes zeroed, every slot on it holding none.
             if (mPages[Page].IsEmpty())
