@@ -302,13 +302,6 @@ namespace ZyPlugin::UI
         /// \return The first menu of the chain, the menu itself when it was opened on its own.
         static Handle GetTopMenu(ConstRef<Tree> Owner, Handle Self);
 
-        /// \brief Checks whether an item can be picked, a control in the menu neither hidden nor disabled.
-        ///
-        /// \param Owner The tree it stands in.
-        /// \param Item  The item to check.
-        /// \return `true` if it can, `false` otherwise.
-        static Bool IsPickable(ConstRef<Tree> Owner, Handle Item);
-
         /// \brief Adds one item a layout writes to a menu.
         ///
         /// \param Reader The markup reading the layout.

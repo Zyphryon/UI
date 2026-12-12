@@ -25,8 +25,6 @@
 #include "UI.Core/Types.hpp"
 #include "UI.Data/Binder.hpp"
 #include "UI.Data/Datum.hpp"
-#include "UI.Data/Facet/Binding.hpp"
-#include "UI.Data/Link.hpp"
 #include "UI.Data/Model.hpp"
 #include "UI.Data/Path.hpp"
 #include "UI.Gesture/Drag.hpp"
@@ -363,16 +361,15 @@ namespace ZyPlugin::UI
             return;
         }
 
-        Sequence<Path> Paths;
-        Paths.Advance(Records.GetSize());
+        Sequence<Path> Paths(Records.GetSize());
 
-        for (UInt Index = 0; Index < Records.GetSize(); ++Index)
+        for (ConstRef<Str> Record : Records)
         {
-            Binder::Locate(Records[Index], Paths[Index]);
+            Binder::Locate(Record, Paths.Append());
         }
 
         // A pick follows its record to where it stands now, one made past the records held before staying as made.
-        Sequence<UInt32> Picked;
+        Sequence<UInt32> Picked(Own->Picked.GetSize());
         SInt32           Head = -1;
         SInt32           Last = -1;
 
@@ -468,13 +465,8 @@ namespace ZyPlugin::UI
         }
 
         Ref<Sequence<UInt32>> Picked = Own->Picked;
-        const SInt            Found  = Picked.Find([Record](UInt32 Value)
-        {
-            return Value >= Record;
-        });
-        const UInt            Spot   = Found < 0 ? Picked.GetSize() : static_cast<UInt>(Found);
-
-        const Bool Held = Spot < Picked.GetSize() && Picked[Spot] == Record;
+        const UInt            Spot   = Bound(Picked, Record);
+        const Bool            Held   = Spot < Picked.GetSize() && Picked[Spot] == Record;
 
         if (Enabled && !Held)
         {
@@ -498,7 +490,13 @@ namespace ZyPlugin::UI
     Bool Repeater::IsPicked(Element List, UInt32 Record)
     {
         const ConstPtr<Items> Own = List.Get<Items>();
-        return Own && Record < Own->Count && Own->Picked.Contains(Record);
+
+        if (!Own || Record >= Own->Count)
+        {
+            return false;
+        }
+        const UInt Index = Bound(Own->Picked, Record);
+        return Index < Own->Picked.GetSize() && Own->Picked[Index] == Record;
     }
 
     // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
@@ -506,17 +504,12 @@ namespace ZyPlugin::UI
 
     Sequence<UInt32> Repeater::GetPicked(Element List)
     {
-        const ConstPtr<Items> Own = List.Get<Items>();
-        Sequence<UInt32>      Result;
-
-        for (UInt Index = 0; Own && Index < Own->Picked.GetSize(); ++Index)
+        if (const ConstPtr<Items> Own = List.Get<Items>())
         {
-            if (Own->Picked[Index] < Own->Count)
-            {
-                Result.Append(Own->Picked[Index]);
-            }
+            ConstSpan<UInt32> Picked = Own->Picked;
+            return Picked.Slice(0, Bound(Picked, Own->Count));
         }
-        return Result;
+        return Sequence<UInt32>();
     }
 
     // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
@@ -771,7 +764,7 @@ namespace ZyPlugin::UI
 
     Bool Repeater::OnKey(Ref<Interface> Owner, Element List, ZyInput::Key Key)
     {
-        const ConstPtr<Items> Own = List.Get<Items>();
+        const Ptr<Items> Own = List.Get<Items>();
 
         if (!Own || Own->Count == 0)
         {
@@ -788,15 +781,7 @@ namespace ZyPlugin::UI
 
         if (Key == ZyInput::Key::A && HasBit(Owner.GetModifiers(), ZyInput::Modifier::Control) && Own->Multiple)
         {
-            const UInt Before = Own->Picked.GetSize();
-
-            for (UInt32 Record = 0; Record < Own->Count; ++Record)
-            {
-                SetPicked(List, Record, true);
-            }
-
-            // Picking only ever adds here, so a pick grown by any record changed.
-            if (List.Get<Items>()->Picked.GetSize() != Before)
+            if (Range(* Own, 0, Own->Count - 1, true))
             {
                 Owner.Dispatch(Event(Signal::kChange, List.GetHandle()));
             }
@@ -848,7 +833,7 @@ namespace ZyPlugin::UI
 
         // An arrow that would run past an edge, or sideways in one column, is left alone to move the keyboard on.
         const Bool Vertical = Key == ZyInput::Key::Up || Key == ZyInput::Key::Down;
-        const Bool Arrow    = Vertical ||Key == ZyInput::Key::Left || Key == ZyInput::Key::Right;
+        const Bool Arrow    = Vertical || Key == ZyInput::Key::Left || Key == ZyInput::Key::Right;
 
         if (Arrow && Next == Current)
         {
@@ -919,8 +904,7 @@ namespace ZyPlugin::UI
         thread_local Sequence<Bool> Shown;
 
         Free.Clear();
-        Shown.Clear();
-        Shown.Advance(Window);
+        Shown.Resize(Window);
 
         {
             ConstRef<Items>      Own     = * List.Get<Items>();
@@ -1030,55 +1014,102 @@ namespace ZyPlugin::UI
             return;
         }
 
-        const Sequence<UInt32> Before = Own->Picked;
-        const SInt32           Was    = Own->Selected;
-
         if (Extend)
         {
             const SInt32 Anchor = Own->Anchor >= 0 ? Own->Anchor : (Own->Selected >= 0 ? Own->Selected : Index);
-            const SInt32 First  = Min(Anchor, Index);
-            const SInt32 Last   = Max(Anchor, Index);
+            const UInt32 First  = static_cast<UInt32>(Min(Anchor, Index));
+            const UInt32 Last   = static_cast<UInt32>(Max(Anchor, Index));
+            const Bool   Moved  = Index != Own->Selected;
 
-            // A range picked with control held as well adds to the pick rather than replacing it.
-            if (!Toggle)
+            Own->Anchor = Anchor;
+
+            if (!Range(* Own, First, Last, Toggle) && !Moved)
             {
-                Own->Picked.Clear();
+                return;
             }
-
-            for (SInt32 Record = First; Record <= Last; ++Record)
-            {
-                if (!Own->Picked.Contains(static_cast<UInt32>(Record)))
-                {
-                    Own->Picked.Append(static_cast<UInt32>(Record));
-                }
-            }
-
-            Own->Picked.Sort();
             Own->Selected = Index;
-            Own->Anchor   = Anchor;
         }
         else
         {
-            SetPicked(List, static_cast<UInt32>(Index), !Own->Picked.Contains(static_cast<UInt32>(Index)));
-
             // The record clicked is where the next range starts, picked or let go.
-            const Ptr<Items> Kept = List.Get<Items>();
-            Kept->Anchor = Index;
+            const UInt32 Record = static_cast<UInt32>(Index);
+            SetPicked(List, Record, !IsPicked(List, Record));
+            Own->Anchor = Index;
+        }
+        Owner.Dispatch(Event(Signal::kChange, List.GetHandle()));
+    }
 
-            if (Kept->Picked.Contains(static_cast<UInt32>(Index)))
+    // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
+    // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
+
+    Bool Repeater::Range(Ref<Items> Own, UInt32 First, UInt32 Last, Bool Keep)
+    {
+        ConstSpan<UInt32> Picked = Own.Picked;
+        const UInt        Begin  = Bound(Picked, First);
+        const UInt        End    = Bound(Picked, Last + 1);
+        const UInt        Count  = Last - First + 1;
+
+        if (End - Begin == Count && (Keep || Picked.GetSize() == Count))
+        {
+            return false;
+        }
+
+        // Only the picks before and after the run survive, so the result is already in order.
+        Sequence<UInt32> Result(Keep ? Picked.GetSize() - (End - Begin) + Count : Count);
+        if (Keep)
+        {
+            Result.Append(Picked.Slice(0, Begin));
+        }
+
+        UInt Next = Begin;
+        for (UInt32 Record = First; Record <= Last; ++Record)
+        {
+            if (Next < End && Picked[Next] == Record)
             {
-                Kept->Selected = Index;
+                ++Next;
+            }
+            else
+            {
+                Own.Selected = static_cast<SInt32>(Record);
+            }
+            Result.Append(Record);
+        }
+
+        if (Keep)
+        {
+            Result.Append(Picked.Slice(End));
+        }
+        Own.Picked = Move(Result);
+        return true;
+    }
+
+    // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
+    // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
+
+    UInt Repeater::Bound(ConstSpan<UInt32> Picked, UInt32 Record)
+    {
+        if (Picked.IsEmpty() || Record > Picked.GetBack())
+        {
+            return Picked.GetSize();
+        }
+
+        UInt First = 0;
+        UInt Last  = Picked.GetSize();
+
+        while (First < Last)
+        {
+            const UInt Middle = First + (Last - First) / 2;
+
+            if (Picked[Middle] < Record)
+            {
+                First = Middle + 1;
+            }
+            else
+            {
+                Last = Middle;
             }
         }
-
-        const Ptr<Items> After  = List.Get<Items>();
-        const Bool       Spread = After->Selected != Was || After->Picked.GetSize() != Before.GetSize();
-        const Bool       Moved  = Spread ||!Compare(After->Picked.GetData(), Before.GetData(), Before.GetSize());
-
-        if (Moved)
-        {
-            Owner.Dispatch(Event(Signal::kChange, List.GetHandle()));
-        }
+        return First;
     }
 
     // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
@@ -1086,18 +1117,19 @@ namespace ZyPlugin::UI
 
     Repeater::Grid Repeater::Survey(Element List)
     {
-        Ref<Tree>        Owner = List.GetTree();
-        const Ptr<Items> Own   = List.Get<Items>();
-        ConstRef<Box>    Shape = Owner.GetBox(List.GetHandle());
-        const Rect       Frame = List.GetFrame();
-        const Element    Spacer(Owner, Own->Spacer);
-        const Real32     Wide  = Spacer.IsAlive() ? Spacer.GetFrame().GetWidth() : 0.0f;
+        Ref<Tree>              Owner = List.GetTree();
+        const Ptr<Items>       Own   = List.Get<Items>();
+        const ConstPtr<Scroll> Roll  = List.Get<Scroll>();
+        ConstRef<Box>          Shape = Owner.GetBox(List.GetHandle());
+        const Rect             Frame = List.GetFrame();
+        const Element          Spacer(Owner, Own->Spacer);
+        const Real32           Wide  = Spacer.IsAlive() ? Spacer.GetFrame().GetWidth() : 0.0f;
 
         Grid Result;
         Result.Left   = Shape.Padding.Left;
         Result.Top    = Shape.Padding.Top;
         Result.Gap    = Shape.Gap;
-        Result.Offset = List.Get<Scroll>() ? List.Get<Scroll>()->Offset : 0.0f;
+        Result.Offset = Roll ? Roll->Offset : 0.0f;
         Result.View   = Max(Frame.GetHeight() - Shape.Padding.Top - Shape.Padding.Bottom, 0.0f);
         Result.Pitch  = Own->ItemHeight > 0.0f ? Own->ItemHeight : Own->Measured;
 
@@ -1136,22 +1168,15 @@ namespace ZyPlugin::UI
     {
         const Ptr<Items> Own   = List.Get<Items>();
         Ref<Tree>        Owner = List.GetTree();
-        Element          Row;
 
         if (Own->ItemHeight > 0.0f)
         {
             return;
         }
 
-        for (ConstRef<Cell> Entry : Own->Cells)
-        {
-            if (Entry.Record == 0 && !Entry.Parked)
-            {
-                Row = Element(Owner, Entry.Row);
-            }
-        }
-
         // A row is measured once it was laid out, which a row made this frame has not been yet.
+        const Element Row = GetRow(List, 0);
+
         if (!Row.IsAlive() || Row.GetFrame().GetHeight() <= 0.0f)
         {
             return;
@@ -1252,7 +1277,7 @@ namespace ZyPlugin::UI
         Path From;
         Path To;
 
-        if (!Named && Path::Parse(Base, From) && Locate(List, Record, To))
+        if (!Named && Path::Parse(Base, From) && Locate<&Repeater::OnItems>(List, Record, To))
         {
             From.Steps.GetBack().Index = Record;
 
@@ -1268,9 +1293,10 @@ namespace ZyPlugin::UI
 
     void Repeater::Rebind(Element List, UInt Index, UInt32 Record)
     {
-        const Ptr<Items> Own   = List.Get<Items>();
-        const Cell       Entry = Own->Cells[Index];
-        const Bool       Named = Own->Named;
+        const Ptr<Items> Own    = List.Get<Items>();
+        ConstRef<Cell>   Entry  = Own->Cells[Index];
+        const Bool       Named  = Own->Named;
+        const Bool       Parked = Entry.Parked;
         const Element    Row(List.GetTree(), Entry.Row);
         Path             From;
         Path             To;
@@ -1278,15 +1304,24 @@ namespace ZyPlugin::UI
         // A row of records named one by one reads the path it was handed last, which its place no longer tells.
         if (Named)
         {
-            From = Entry.Within;
+            if (Record < Own->Paths.GetSize())
+            {
+                From = Entry.Within;
+                To   = Own->Paths[Record];
+            }
+        }
+        else if (Locate<&Repeater::OnItems>(List, Record, To))
+        {
+            From = To;
+            From.Steps.GetBack().Index = Entry.Record;
         }
 
-        if ((Named || Locate(List, Entry.Record, From)) && Locate(List, Record, To) && !From.Steps.IsEmpty())
+        if (!From.Steps.IsEmpty() && From != To)
         {
             Binder::Rescope(Row, From, To);
         }
 
-        if (Entry.Parked && Row.IsAlive())
+        if (Parked && Row.IsAlive())
         {
             Row.SetState(State::Hidden, false);
         }
@@ -1345,12 +1380,7 @@ namespace ZyPlugin::UI
             return false;
         }
 
-        const Bool Chosen = List.Get<Items>()->Picked.Contains(Entry.Record);
-
-        if (Row.HasState(Widget::Selected()) != Chosen)
-        {
-            Row.SetState(Widget::Selected(), Chosen);
-        }
+        Row.SetState(Widget::Selected(), IsPicked(List, Entry.Record));
 
         const Real32 Line   = static_cast<Real32>(Entry.Record / Layout.Columns);
         const Real32 Column = static_cast<Real32>(Entry.Record % Layout.Columns);
@@ -1380,46 +1410,6 @@ namespace ZyPlugin::UI
     // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
     // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
 
-    Bool Repeater::Locate(Element List, UInt32 Record, Ref<Path> Output)
-    {
-        // Records named one by one are read where they were named.
-        if (const ConstPtr<Items> Own = List.Get<Items>(); Own && Own->Named)
-        {
-            if (Record >= Own->Paths.GetSize())
-            {
-                return false;
-            }
-
-            Output = Own->Paths[Record];
-            return true;
-        }
-
-        // The binding of the records is the list's own, the one showing them through the list's writer.
-        const ConstPtr<Binding> Found = List.Get<Binding>();
-
-        if (!Found)
-        {
-            return false;
-        }
-
-        const SInt Index = Found->Links.Find([](ConstRef<Link> Entry)
-        {
-            return Entry.Write.IsBoundTo<&Repeater::OnItems>() && Entry.Pieces.GetSize() == 1 && Entry.Pieces[0].Hole;
-        });
-
-        if (Index < 0)
-        {
-            return false;
-        }
-
-        Output = Found->Links[static_cast<UInt>(Index)].Pieces[0].Where;
-        Output.Steps.GetBack().Index = Record;
-        return true;
-    }
-
-    // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
-    // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
-
     void Repeater::Reset(Element List)
     {
         const Ptr<Items> Own = List.Get<Items>();
@@ -1431,11 +1421,10 @@ namespace ZyPlugin::UI
 
         // The rows are let go of first, since destroying one holding a list of its own may move this facet.
         const Sequence<Cell> Gone = Move(Own->Cells);
-        Own->Cells.Clear();
 
-        for (ConstRef<Cell> Entry : Gone)
+        for (UInt Index = Gone.GetSize(); Index-- > 0;)
         {
-            if (const Element Row(List.GetTree(), Entry.Row); Row.IsAlive())
+            if (const Element Row(List.GetTree(), Gone[Index].Row); Row.IsAlive())
             {
                 Row.Destruct();
             }

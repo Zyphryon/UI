@@ -133,14 +133,7 @@ namespace ZyPlugin::UI
         /// \param Self      The menu bar whose titles are stepped through.
         /// \param Direction The step, one to go right or minus one to go left.
         /// \return `true` if a menu stands open to move from, `false` otherwise.
-        static Bool Shift(Ref<Interface> Owner, Handle Self, SInt32 Direction);
-
-        /// \brief Checks whether a title of a menu bar is neither hidden nor disabled.
-        ///
-        /// \param Owner The interface it stands in.
-        /// \param Title The element to check.
-        /// \return `true` if it can, `false` otherwise.
-        static Bool IsUsable(ConstRef<Interface> Owner, Handle Title);
+        static Bool Step(Ref<Interface> Owner, Handle Self, SInt32 Direction);
 
         /// \brief Adds one menu a layout writes to a menu bar, with its title's fields and its items.
         ///

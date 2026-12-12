@@ -168,13 +168,6 @@ namespace ZyPlugin::UI
         /// \param Owner The list or the widget whose items are made, every item it held before going.
         static void Remake(Element Owner);
 
-        /// \brief Finds the path of the records a list's items stand for.
-        ///
-        /// \param Owner  The list or the widget whose records are bound.
-        /// \param Output Receives the path of the first record, whose last step indexes the records.
-        /// \return `true` if the records are bound, `false` otherwise.
-        static Bool Locate(Element Owner, Ref<Path> Output);
-
         /// \brief Checks whether an item is neither hidden nor disabled.
         ///
         /// \param Item The item to check.

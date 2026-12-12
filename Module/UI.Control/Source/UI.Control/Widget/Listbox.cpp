@@ -16,7 +16,6 @@
 #include "Panel.hpp"
 #include "Repeater.hpp"
 #include "UI.Core/Facet/Visual/Scroll.hpp"
-#include "UI.Data/Facet/Binding.hpp"
 
 // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
 // [   CODE   ]
@@ -226,16 +225,7 @@ namespace ZyPlugin::UI
     SInt32 Listbox::GetIndex(Element Owner)
     {
         const Element Picked = GetSelected(Owner);
-        SInt32        Index  = 0;
-
-        for (Element Item = GetList(Owner).GetFirst(); Item.IsAlive(); Item = Item.GetNext(), ++Index)
-        {
-            if (Item == Picked)
-            {
-                return Index;
-            }
-        }
-        return -1;
+        return Picked.GetParent() == GetList(Owner) ? static_cast<SInt32>(Picked.GetIndex()) : -1;
     }
 
     // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
@@ -262,37 +252,38 @@ namespace ZyPlugin::UI
     Bool Listbox::Step(Ref<Interface> Owner, Handle Self, SInt32 Offset)
     {
         const Element Root(Owner, Self);
-        const Element List    = GetList(Root);
-        const SInt32  Count   = static_cast<SInt32>(Widget::GetChildCount(List));
-        const SInt32  Current = GetIndex(Root);
-        const SInt32  Way     = Offset > 0 ? 1 : -1;
-        SInt32        Next    = Current;
+        const Element List   = GetList(Root);
+        const Element Picked = GetSelected(Root);
+        const Element First  = Offset > 0 && Picked.GetParent() == List ? Picked.GetNext() : List.GetFirst();
+        Element       Next;
 
-        // From none picked the first step lands on the first or the last item, and items filtered out are passed over.
-        for (SInt32 Probe = Current < 0 ? (Way > 0 ? -1 : Count) : Current, Left = Abs(Offset); Left > 0;)
+        // Siblings link forward, so count a backward step from the first usable item before the pick.
+        if (Offset < 0)
         {
-            Probe += Way;
-
-            if (Probe < 0 || Probe >= Count)
+            for (Element Item = First; Item.IsAlive() && Item != Picked; Item = Item.GetNext())
             {
-                break;
+                Offset += IsUsable(Item) ? 1 : 0;
             }
+            Offset = Max(Offset + 1, 1);
+        }
 
-            if (IsUsable(Widget::GetChild(List, static_cast<UInt32>(Probe))))
+        for (Element Item = First; Offset > 0 && Item.IsAlive() && Item != Picked; Item = Item.GetNext())
+        {
+            if (IsUsable(Item))
             {
-                Next = Probe;
-                --Left;
+                Next = Item;
+                --Offset;
             }
         }
 
         // Past either end the arrow is left alone, so it moves the keyboard out of the list.
-        if (Next == Current)
+        if (!Next.IsAlive())
         {
             return false;
         }
 
-        SetIndex(Root, Next);
-        Owner.Reveal(GetSelected(Root).GetHandle());
+        Select(Root, Next);
+        Owner.Reveal(Next.GetHandle());
         Owner.Dispatch(Event(Signal::kChange, Self));
         return true;
     }
@@ -356,9 +347,10 @@ namespace ZyPlugin::UI
             Gone.Append(Child.GetHandle());
         });
 
-        for (const Handle Item : Gone)
+        // Last first, so removing an item never shifts the ones still to go.
+        for (UInt Index = Gone.GetSize(); Index-- > 0;)
         {
-            Element(List.GetTree(), Item).Destruct();
+            Element(List.GetTree(), Gone[Index]).Destruct();
         }
 
         // Copied, since making an item may move the facet.
@@ -378,7 +370,7 @@ namespace ZyPlugin::UI
         // A list in a row handed another record reads that record's list, which the bound text no longer names.
         Path       From;
         Path       To;
-        const Bool Moved = Path::Parse(Source, From) && !From.Steps.IsEmpty() && Locate(Owner, To);
+        const Bool Moved = Path::Parse(Source, From) && Repeater::Locate<&Listbox::OnItems>(Owner, 0, To);
 
         if (Moved)
         {
@@ -421,43 +413,9 @@ namespace ZyPlugin::UI
     // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
     // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
 
-    Bool Listbox::Locate(Element Owner, Ref<Path> Output)
-    {
-        // The binding of the records is the list's own, the one counting them through the list's writer.
-        const ConstPtr<Binding> Found = Owner.Get<Binding>();
-
-        if (!Found)
-        {
-            return false;
-        }
-
-        const SInt Index = Found->Links.Find([](ConstRef<Link> Entry)
-        {
-            return Entry.Write.IsBoundTo<&Listbox::OnItems>() && Entry.Pieces.GetSize() == 1 && Entry.Pieces[0].Hole;
-        });
-
-        if (Index < 0)
-        {
-            return false;
-        }
-
-        Output = Found->Links[static_cast<UInt>(Index)].Pieces[0].Where;
-
-        if (Output.Steps.IsEmpty())
-        {
-            return false;
-        }
-
-        Output.Steps.GetBack().Index = 0;
-        return true;
-    }
-
-    // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
-    // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
-
     Bool Listbox::IsUsable(Element Item)
     {
-        return Item.IsAlive() && !Item.HasState(State::Hidden) && !Item.HasState(State::Disabled);
+        return !HasAnyBit(Item.GetTree().GetStates(Item.GetHandle()), State::Hidden | State::Disabled);
     }
 
     // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-

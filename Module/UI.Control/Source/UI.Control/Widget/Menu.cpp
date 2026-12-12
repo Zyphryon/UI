@@ -368,7 +368,7 @@ namespace ZyPlugin::UI
 
         if (Hover && Owner.GetParent(Message.Target) == Self)
         {
-            if (Message.Kind == Signal::kEnter && IsPickable(Owner, Message.Target))
+            if (Message.Kind == Signal::kEnter && Widget::IsUsable<Control>(Owner, Message.Target))
             {
                 Light(Owner, Self, Message.Target);
                 Collapse(Owner, Self, Message.Target);
@@ -409,7 +409,7 @@ namespace ZyPlugin::UI
         case ZyInput::Key::Enter:
         case ZyInput::Key::Space:
             // Picked as a click would, so the item's action runs and the menus close behind it.
-            if (IsPickable(Owner, Active))
+            if (Widget::IsUsable<Control>(Owner, Active))
             {
                 if (Owner.Has<Branch>(Active))
                 {
@@ -422,7 +422,7 @@ namespace ZyPlugin::UI
             }
             return true;
         case ZyInput::Key::Right:
-            if (IsPickable(Owner, Active) && Owner.Has<Branch>(Active))
+            if (Widget::IsUsable<Control>(Owner, Active) && Owner.Has<Branch>(Active))
             {
                 Expand(Owner, Active, true);
                 return true;
@@ -572,27 +572,14 @@ namespace ZyPlugin::UI
 
     void Menu::Step(Ref<Interface> Owner, Handle Self, SInt32 Direction)
     {
-        Sequence<Handle> Choices;
+        const Handle Active  = Owner.Get<Roster>(Self)->Active;
+        const Handle Current = Widget::IsUsable<Control>(Owner, Active) ? Active : Handle();
+        const Handle Next    = Widget::Cycle<Control>(Owner, Self, Current, Direction);
 
-        for (Element Item = Element(Owner, Self).GetFirst(); Item.IsAlive(); Item = Item.GetNext())
+        if (Next.IsValid())
         {
-            if (IsPickable(Owner, Item.GetHandle()))
-            {
-                Choices.Append(Item.GetHandle());
-            }
+            Light(Owner, Self, Next);
         }
-
-        if (Choices.IsEmpty())
-        {
-            return;
-        }
-
-        const Handle Active = Owner.Get<Roster>(Self)->Active;
-        const SInt32 Count  = static_cast<SInt32>(Choices.GetSize());
-        const SInt32 Index  = static_cast<SInt32>(Choices.Find(Active));
-
-        const SInt32 Next = Index < 0 ? (Direction > 0 ? 0 : Count - 1) : Wrap(Index + Direction, Count);
-        Light(Owner, Self, Choices[Next]);
     }
 
     // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
@@ -644,18 +631,6 @@ namespace ZyPlugin::UI
             Top = Parent;
         }
         return Top;
-    }
-
-    // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
-    // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
-
-    Bool Menu::IsPickable(ConstRef<Tree> Owner, Handle Item)
-    {
-        if (!Owner.IsAlive(Item) || !Owner.Has<Control>(Item))
-        {
-            return false;
-        }
-        return !Owner.HasState(Item, State::Hidden) && !Owner.HasState(Item, State::Disabled);
     }
 
     // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-

@@ -54,6 +54,67 @@ namespace ZyPlugin::UI
         /// \return The number of children it holds.
         static UInt32 GetChildCount(Element Parent);
 
+        /// \brief Finds the nearest widget holding a facet, starting at one of its parts.
+        ///
+        /// \param Inside The element to start at, such as a row.
+        /// \return The first element holding the facet on the way up, or one naming nothing.
+        template<IsFacet Type>
+        ZY_INLINE static Element Seek(Element Inside)
+        {
+            while (Inside.IsAlive() && !Inside.Has<Type>())
+            {
+                Inside = Inside.GetParent();
+            }
+            return Inside;
+        }
+
+        /// \brief Checks whether the keyboard can pick an item of a given kind.
+        ///
+        /// \param Owner The tree holding the item.
+        /// \param Item  The item to check, which may be dead.
+        /// \return `true` if it holds the facet and is visible and enabled, `false` otherwise.
+        template<IsFacet Type>
+        ZY_INLINE static Bool IsUsable(ConstRef<Tree> Owner, Handle Item)
+        {
+            return Owner.Has<Type>(Item) && !HasAnyBit(Owner.GetStates(Item), State::Hidden | State::Disabled);
+        }
+
+        /// \brief Steps to the next usable child, wrapping at either end.
+        ///
+        /// \param Owner     The tree holding the children.
+        /// \param Parent    The element whose children are stepped through.
+        /// \param Current   The child to step from, or one naming nothing to start at an end.
+        /// \param Direction The step, one to go forward or minus one to go back.
+        /// \return The next child, or one naming nothing when there is no choice.
+        template<IsFacet Type>
+        ZY_INLINE static Handle Cycle(ConstRef<Tree> Owner, Handle Parent, Handle Current, SInt32 Direction)
+        {
+            Handle First;
+            Handle Last;
+
+            for (Handle Item = Owner.GetFirst(Parent); Item.IsValid(); Item = Owner.GetNext(Item))
+            {
+                if (Item != Current && !IsUsable<Type>(Owner, Item))
+                {
+                    continue;
+                }
+                if (Direction > 0 && Last == Current)
+                {
+                    return Item;
+                }
+                if (Direction < 0 && Item == Current && Last.IsValid())
+                {
+                    return Last;
+                }
+                if (!First.IsValid())
+                {
+                    First = Item;
+                }
+                Last = Item;
+            }
+            return Direction > 0 ? First : Last;
+        }
+
         /// \brief Gets the state of a part picked among its siblings, declaring it the first time.
         ///
         /// \return The state a theme dresses a picked item, tab or entry by.

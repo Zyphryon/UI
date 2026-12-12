@@ -388,11 +388,5 @@ namespace ZyPlugin::UI
         /// \param Second  The position of the record it is weighed against.
         /// \return `true` if the first sorts before the second, `false` otherwise.
         static Bool Precedes(ConstSpan<Ptr<Model>> Records, ConstRef<Rule> Order, UInt32 First, UInt32 Second);
-
-        /// \brief Finds the grid an element stands in.
-        ///
-        /// \param Inside The element whose grid is looked for, such as a row of it.
-        /// \return The grid, or one naming nothing.
-        static Element Seek(Element Inside);
     };
 }

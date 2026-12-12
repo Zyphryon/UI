@@ -112,10 +112,7 @@ namespace ZyPlugin::UI
             Own->Base  = Repeater::Resolve(Source, Scope);
             Own->Stale = true;
 
-            if (!Path::Parse(Own->Base, Own->Where))
-            {
-                Own->Where.Steps.Clear();
-            }
+            Path::Parse(Own->Base, Own->Where);
         }
     }
 
@@ -159,13 +156,10 @@ namespace ZyPlugin::UI
     {
         const Ptr<Hierarchy> Own = Owner.Get<Hierarchy>();
 
-        if (!Own || Path.IsEmpty())
+        if (Own && !Path.IsEmpty() && Mark(* Own, GetBranch(GetKey(Owner, Path), Path), Expanded))
         {
-            return;
+            Own->Stale = true;
         }
-
-        Mark(* Own, GetBranch(Binder::GetModel(Owner.GetTree()), Path), Expanded);
-        Own->Stale = true;
     }
 
     // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
@@ -174,7 +168,7 @@ namespace ZyPlugin::UI
     Bool Outline::IsExpanded(Element Owner, Text Path)
     {
         const ConstPtr<Hierarchy> Own = Owner.Get<Hierarchy>();
-        return Own && Opens(* Own, GetBranch(Binder::GetModel(Owner.GetTree()), Path));
+        return Own && Opens(* Own, GetBranch(GetKey(Owner, Path), Path));
     }
 
     // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
@@ -214,7 +208,7 @@ namespace ZyPlugin::UI
     Str Outline::Locate(Element Owner, UInt64 Key)
     {
         const ConstPtr<Hierarchy> Own  = Owner.Get<Hierarchy>();
-        const ConstPtr<Model>     Data = Binder::GetModel(Owner.GetTree());
+        const Ptr<Model>          Data = Binder::GetModel(Owner.GetTree());
 
         return Own && Data && Key != 0 && !Own->Base.IsEmpty() ? Search(* Data, Own->Nested, Own->Base, Key) : Str();
     }
@@ -288,7 +282,8 @@ namespace ZyPlugin::UI
                 continue;
             }
 
-            if (Mark(* Own, GetBranch(Data, Path.Slice(0, Cursor)), true))
+            const Text Parent = Path.Slice(0, Cursor);
+            if (Mark(* Own, GetBranch(Repeater::GetKey(Data, Parent), Parent), true))
             {
                 Opened = true;
             }
@@ -596,7 +591,7 @@ namespace ZyPlugin::UI
 
     void Outline::OnMake(Element Row, Text Scope)
     {
-        const Element Root = Seek(Row);
+        const Element Root = Widget::Seek<Hierarchy>(Row);
 
         if (!Root.IsAlive())
         {
@@ -667,13 +662,15 @@ namespace ZyPlugin::UI
     // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
     // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
 
-    void Outline::Walk(ConstRef<Model>     Data,
+    void Outline::Walk(Ref<Model>          Data,
                        ConstRef<Hierarchy> Own,
                        Text                List,
                        UInt16              Depth,
                        Ref<Sequence<Limb>> Output)
     {
-        const UInt32 Count = Data.GetCount(List);
+        // Below the root the record already holds the list, so only the bindings need its full path.
+        const Text   Name  = Depth == 0 ? List : Text(Own.Nested);
+        const UInt32 Count = Data.GetCount(Name);
 
         for (UInt32 Index = 0; Index < Count; ++Index)
         {
@@ -681,20 +678,19 @@ namespace ZyPlugin::UI
             Entry.Path.Format("{0}[{1}]", List, Index);
             Entry.Depth = Depth;
 
-            const Str Children = Str::Join(Entry.Path, '.', Own.Nested);
-            const Str Flag     = Entry.Path + ".Expandable";
-
             // A record says it may hold children before it does, so a game fills them only once it is opened.
-            const UInt32 Held = Data.GetCount(Children);
-            Entry.Parent = Held > 0 || Data.GetBool(Flag);
-            Entry.Open   = Entry.Parent && Opens(Own, GetBranch(AddressOf(Data), Entry.Path));
+            const Ptr<Model> Record = Data.GetRecord(Name, Index);
+            const UInt32     Held   = Record->GetCount(Own.Nested);
+            Entry.Parent = Held > 0 || Record->GetBool("Expandable");
+            Entry.Open   = Entry.Parent && Opens(Own, GetBranch(Record->GetKey(), Entry.Path));
 
             const Bool Descend = Entry.Open && Held > 0;
             Output.Append(Move(Entry));
 
             if (Descend)
             {
-                Walk(Data, Own, Children, static_cast<UInt16>(Depth + 1), Output);
+                const Str Children = Str::Join(Output.GetBack().Path, '.', Own.Nested);
+                Walk(* Record, Own, Children, static_cast<UInt16>(Depth + 1), Output);
             }
         }
     }
@@ -702,21 +698,20 @@ namespace ZyPlugin::UI
     // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
     // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
 
-    Str Outline::Search(ConstRef<Model> Data, Text Nested, Text List, UInt64 Key)
+    Str Outline::Search(Ref<Model> Data, Text Nested, Text List, UInt64 Key)
     {
         for (UInt32 Index = 0, Count = Data.GetCount(List); Index < Count; ++Index)
         {
-            Str Record;
-            Record.Format("{0}[{1}]", List, Index);
+            const Ptr<Model> Record = Data.GetRecord(List, Index);
 
-            if (Data.GetKey(List, Index) == Key)
+            if (Record->GetKey() == Key)
             {
-                return Record;
+                return Str::Print("{0}[{1}]", List, Index);
             }
 
-            if (Str Found = Search(Data, Nested, Str::Join(Record, '.', Nested), Key); !Found.IsEmpty())
+            if (const Str Found = Search(* Record, Nested, Nested, Key); !Found.IsEmpty())
             {
-                return Found;
+                return Str::Print("{0}[{1}].{2}", List, Index, Text(Found));
             }
         }
         return Str();
@@ -741,9 +736,8 @@ namespace ZyPlugin::UI
     // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
     // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
 
-    Digest Outline::GetBranch(ConstPtr<Model> Data, Text Path)
+    Digest Outline::GetBranch(UInt64 Key, Text Path)
     {
-        const UInt64 Key = Repeater::GetKey(Data, Path);
         return Digest(Key != 0 ? Key : Identify(Path));
     }
 
@@ -784,7 +778,7 @@ namespace ZyPlugin::UI
         // What was picked stays picked while its record still has a row, which the list sees to by the record's path.
         if (Moved)
         {
-            Sequence<Str> Scopes;
+            Sequence<Str> Scopes(Limbs.GetSize());
 
             for (ConstRef<Limb> Entry : Limbs)
             {
@@ -1008,27 +1002,12 @@ namespace ZyPlugin::UI
 
     Element Outline::GetMarker(Element Row)
     {
-        Element Last = Row.GetFirst();
-
-        while (Last.GetNext().IsAlive())
+        Element Last;
+        for (Element Child = Row.GetFirst(); Child.IsAlive(); Child = Child.GetNext())
         {
-            Last = Last.GetNext();
+            Last = Child;
         }
         return Last;
-    }
-
-    // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
-    // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
-
-    Element Outline::Seek(Element Inside)
-    {
-        Element Current = Inside;
-
-        while (Current.IsAlive() && !Current.Has<Hierarchy>())
-        {
-            Current = Current.GetParent();
-        }
-        return Current;
     }
 
     // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-

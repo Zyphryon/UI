@@ -361,18 +361,20 @@ namespace ZyPlugin::UI
         /// \param List   The path of the list.
         /// \param Depth  The depth its records stand at.
         /// \param Output Receives the rows.
-        static void Walk(ConstRef<Model>     Data,
+        static void Walk(Ref<Model>          Data,
                          ConstRef<Hierarchy> Own,
                          Text                List,
                          UInt16              Depth,
                          Ref<Sequence<Limb>> Output);
 
-        /// \brief Gets what an open branch is remembered by, its record's key from \ref Model::Mirror, or its path.
+        /// \brief Finds the path of the first record with a key, searching children even when their branch is shut.
         ///
-        /// \param Data The model holding the record, or `nullptr` when there is none.
-        /// \param Path The path of the record, as `Scene[0].Children[2]`.
-        /// \return The digest the branch is held under while open.
-        static Digest GetBranch(ConstPtr<Model> Data, Text Path);
+        /// \param Data   The model holding the list.
+        /// \param Nested The name of the list each record holds its children in.
+        /// \param List   The path of the list to search.
+        /// \param Key    The key of the record.
+        /// \return The path of the record, or empty when the list holds none with that key.
+        static Str Search(Ref<Model> Data, Text Nested, Text List, UInt64 Key);
 
         /// \brief Checks whether a branch is open, turned from how every branch starts or not.
         ///
@@ -388,6 +390,13 @@ namespace ZyPlugin::UI
         /// \param Open   `true` to open the branch, `false` to close it.
         /// \return `true` if the branch changed, `false` when it stood that way already.
         static Bool Mark(Ref<Hierarchy> Own, Digest Branch, Bool Open);
+
+        /// \brief Gets what an open branch is remembered by, its record's key from \ref Model::Mirror, or its path.
+        ///
+        /// \param Key  The key of the record, or nought when it has none.
+        /// \param Path The path of the record, as `Scene[0].Children[2]`.
+        /// \return The digest the branch is held under while open.
+        static Digest GetBranch(UInt64 Key, Text Path);
 
         /// \brief Lays the tree out again, keeping every record picked picked while it still has a row.
         ///
@@ -444,26 +453,11 @@ namespace ZyPlugin::UI
         /// \return The marker, the last part of the row.
         static Element GetMarker(Element Row);
 
-        /// \brief Finds the tree view an element stands in.
-        ///
-        /// \param Inside The element to climb from, as a row or a part of one.
-        /// \return The tree view, or one naming nothing.
-        static Element Seek(Element Inside);
-
         /// \brief Finds the row a record has among the rows laid out.
         ///
         /// \param Own  The tree view's facet, holding the rows laid out.
         /// \param Path The path of the record.
         /// \return The position of the row, or below nought when the record has none.
         static SInt32 Find(ConstRef<Hierarchy> Own, Text Path);
-
-        /// \brief Finds a record by its key in a list of the model and in the children of each of its records.
-        ///
-        /// \param Data   The model the records are read from.
-        /// \param Nested The name of the list each record holds its children in.
-        /// \param List   The path of the list to search.
-        /// \param Key    The key of the record.
-        /// \return The path of the record, or empty when the list holds none with that key.
-        static Str Search(ConstRef<Model> Data, Text Nested, Text List, UInt64 Key);
     };
 }

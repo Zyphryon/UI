@@ -273,7 +273,7 @@ namespace ZyPlugin::UI
 
         if (Arrowed && Owner.Has<Roster>(Owner.GetRoot(Message.Target)))
         {
-            return Shift(Owner, Self, Leftward ? -1 : 1);
+            return Step(Owner, Self, Leftward ? -1 : 1);
         }
         return false;
     }
@@ -311,7 +311,7 @@ namespace ZyPlugin::UI
 
         for (Element Each = Element(Owner, Self).GetFirst(); Each.IsAlive(); Each = Each.GetNext())
         {
-            if (Each.HasState(State::Hover) && IsUsable(Owner, Each.GetHandle()))
+            if (Each.HasState(State::Hover) && Widget::IsUsable<Pulldown>(Owner, Each.GetHandle()))
             {
                 Hovered = Each.GetHandle();
             }
@@ -337,47 +337,17 @@ namespace ZyPlugin::UI
     // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
     // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
 
-    Bool Menubar::Shift(Ref<Interface> Owner, Handle Self, SInt32 Direction)
+    Bool Menubar::Step(Ref<Interface> Owner, Handle Self, SInt32 Direction)
     {
         const Handle Current = Owner.Get<Strip>(Self)->Open;
 
-        if (!Current.IsValid())
+        if (Owner.GetParent(Current) != Self)
         {
             return false;
         }
 
-        Sequence<Handle> Titles;
-
-        for (Element Each = Element(Owner, Self).GetFirst(); Each.IsAlive(); Each = Each.GetNext())
-        {
-            if (Each.GetHandle() == Current || IsUsable(Owner, Each.GetHandle()))
-            {
-                Titles.Append(Each.GetHandle());
-            }
-        }
-
-        const SInt32 Count = static_cast<SInt32>(Titles.GetSize());
-        const SInt32 Index = static_cast<SInt32>(Titles.Find(Current));
-
-        if (Index < 0)
-        {
-            return false;
-        }
-
-        Open(Owner, Titles[Wrap(Index + Direction, Count)], true);
+        Open(Owner, Widget::Cycle<Pulldown>(Owner, Self, Current, Direction), true);
         return true;
-    }
-
-    // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
-    // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
-
-    Bool Menubar::IsUsable(ConstRef<Interface> Owner, Handle Title)
-    {
-        if (!Owner.Has<Pulldown>(Title))
-        {
-            return false;
-        }
-        return !Owner.HasState(Title, State::Hidden) && !Owner.HasState(Title, State::Disabled);
     }
 
     // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-

@@ -175,10 +175,7 @@ namespace ZyPlugin::UI
         Own->Stale = true;
         Own->Order.Clear();
 
-        if (!Path::Parse(Own->Base, Own->Where))
-        {
-            Own->Where.Steps.Clear();
-        }
+        Path::Parse(Own->Base, Own->Where);
 
         // The rows of the list shown before go with their order, so a pick made before the next names a record.
         Repeater::SetRecords(GetList(Owner), Sequence<Str>());
@@ -332,11 +329,12 @@ namespace ZyPlugin::UI
 
     Sequence<UInt32> Grid::GetSelection(Element Owner)
     {
-        Sequence<UInt32> Result = Repeater::GetPicked(GetList(Owner));
+        const ConstPtr<Ledger> Own    = Owner.Get<Ledger>();
+        Sequence<UInt32>       Result = Repeater::GetPicked(GetList(Owner));
 
         for (Ref<UInt32> Entry : Result)
         {
-            Entry = static_cast<UInt32>(GetRecord(Owner, Entry));
+            Entry = Entry < Own->Order.GetSize() ? Own->Order[Entry] : Entry;
         }
         return Result;
     }
@@ -377,14 +375,8 @@ namespace ZyPlugin::UI
 
     Element Grid::GetHeading(Element Owner, UInt32 Index)
     {
-        const ConstPtr<Ledger> Own     = Owner.Get<Ledger>();
-        Element                Heading = Own ? Element(Owner.GetTree(), Own->Header).GetFirst() : Element();
-
-        for (UInt32 Position = 0; Heading.IsAlive() && Position < Index; ++Position)
-        {
-            Heading = Heading.GetNext();
-        }
-        return Heading;
+        const ConstPtr<Ledger> Own = Owner.Get<Ledger>();
+        return Own ? Widget::GetChild(Element(Owner.GetTree(), Own->Header), Index) : Element();
     }
 
     // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
@@ -497,7 +489,7 @@ namespace ZyPlugin::UI
 
     void Grid::OnMake(Element Row, Text Scope)
     {
-        const Element Root = Seek(Row);
+        const Element Root = Widget::Seek<Ledger>(Row);
 
         if (!Root.IsAlive())
         {
@@ -638,22 +630,20 @@ namespace ZyPlugin::UI
         const Element     List  = GetList(Owner);
         const UInt32      Count = Data && !Own->Base.IsEmpty() ? Data->GetCount(Own->Base) : 0;
 
-        Sequence<UInt32> Order;
-        Order.Advance(Count);
+        Sequence<UInt32> Order(Count);
 
         for (UInt32 Index = 0; Index < Count; ++Index)
         {
-            Order[Index] = Index;
+            Order.Append(Index);
         }
 
         if ((Own->Sorted >= 0 || !Own->Group.IsEmpty()) && Count > 1)
         {
-            Sequence<Ptr<Model>> Records;
-            Records.Advance(Count);
+            Sequence<Ptr<Model>> Records(Count);
 
             for (UInt32 Index = 0; Index < Count; ++Index)
             {
-                Records[Index] = Data->GetRecord(Own->Base, Index);
+                Records.Append(Data->GetRecord(Own->Base, Index));
             }
 
             Rule Weighing;
@@ -679,12 +669,11 @@ namespace ZyPlugin::UI
 
         // What was picked stays picked wherever its record moved, which the list sees to by the record's path.
         const Bool    First = Own->Order.IsEmpty();
-        Sequence<Str> Scopes;
-        Scopes.Advance(Count);
+        Sequence<Str> Scopes(Count);
 
-        for (UInt32 Index = 0; Index < Count; ++Index)
+        for (const UInt32 Record : Order)
         {
-            Scopes[Index].Format("{0}[{1}]", Text(Own->Base), Order[Index]);
+            Scopes.Append().Format("{0}[{1}]", Text(Own->Base), Record);
         }
 
         Own->Order = Move(Order);
@@ -768,10 +757,8 @@ namespace ZyPlugin::UI
             Heading.EditBox().Width = Length::Pixels(Widths[Index++]);
         }
 
-        // Copied, since a row's cells are edited one by one.
-        const Sequence<Cell> Cells = List.Get<Items>()->Cells;
-
-        for (ConstRef<Cell> Entry : Cells)
+        // Only the boxes change, so the rows stay in place.
+        for (ConstRef<Cell> Entry : List.Get<Items>()->Cells)
         {
             Fit(Element(Owned, Entry.Row), Widths);
         }
@@ -873,6 +860,10 @@ namespace ZyPlugin::UI
             const Real64 Right = Two->GetNumber();
             return static_cast<SInt32>(Sign(Left - Right));
         }
+        if (One->GetForm() == Form::Text && Two->GetForm() == Form::Text)
+        {
+            return StrCompareCaseInsensitive(One->GetText(), Two->GetText());
+        }
         return StrCompareCaseInsensitive(One->Print(), Two->Print());
     }
 
@@ -904,19 +895,5 @@ namespace ZyPlugin::UI
         const SInt32 Ranked = Order.Code.IsEmpty() ? Weigh(Former, Latter, Key) : Order.Code(Former, Latter, Key);
         const SInt32 Signed = Order.Descending ? -Ranked : Ranked;
         return Signed != 0 ? Signed < 0 : First < Second;
-    }
-
-    // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
-    // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
-
-    Element Grid::Seek(Element Inside)
-    {
-        Element Current = Inside;
-
-        while (Current.IsAlive() && !Current.Has<Ledger>())
-        {
-            Current = Current.GetParent();
-        }
-        return Current;
     }
 }

@@ -19,6 +19,7 @@
 #include "UI.Core/Tree.hpp"
 #include "UI.Core/Types.hpp"
 #include "UI.Data/Datum.hpp"
+#include "UI.Data/Facet/Binding.hpp"
 #include "UI.Data/Model.hpp"
 #include "UI.Data/Path.hpp"
 #include "UI.Markup/Markup.hpp"
@@ -349,6 +350,30 @@ namespace ZyPlugin::UI
         /// \return The path from the root, as `Party[2].Inventory`.
         static Str Resolve(Text Source, Text Scope);
 
+        /// \brief Gets the path of a record as the binding that counts the list reads it now.
+        ///
+        /// \param List   The list whose binding is read.
+        /// \param Record The index of the record.
+        /// \param Output Receives the path, its last step naming the record.
+        /// \return `true` if the list is bound to one value, `false` otherwise.
+        template<auto Write>
+        ZY_INLINE static Bool Locate(Element List, UInt32 Record, Ref<Path> Output)
+        {
+            if (const ConstPtr<Binding> Found = List.Get<Binding>())
+            {
+                for (ConstRef<Link> Entry : Found->Links)
+                {
+                    if (Entry.Write.IsBoundTo<Write>() && Entry.Pieces.GetSize() == 1 && Entry.Pieces[0].Hole)
+                    {
+                        Output = Entry.Pieces[0].Where;
+                        Output.Steps.GetBack().Index = Record;
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+
         /// \brief Gets the key of a record named by its path, as \ref Model::Mirror gave it.
         ///
         /// \param Data  The model holding the record, or `nullptr` for none.
@@ -460,6 +485,22 @@ namespace ZyPlugin::UI
         /// \param Extend `true` to pick every record from the anchor to it, `false` to pick only it.
         static void Gather(Ref<Interface> Owner, Element List, SInt32 Index, Bool Toggle, Bool Extend);
 
+        /// \brief Picks a run of records, leaving the last one added as the keyboard's pick.
+        ///
+        /// \param Own   The list whose pick changes.
+        /// \param First The first record in the run.
+        /// \param Last  The last record in the run.
+        /// \param Keep  `true` to keep picks outside the run, `false` to let them go.
+        /// \return `true` if the set of records picked changed, `false` otherwise.
+        static Bool Range(Ref<Items> Own, UInt32 First, UInt32 Last, Bool Keep);
+
+        /// \brief Finds where a record stands or would go among the records picked.
+        ///
+        /// \param Picked The positions picked, lowest first.
+        /// \param Record The position to find.
+        /// \return The index of the first pick at or past the record, or the count when all come before it.
+        static UInt Bound(ConstSpan<UInt32> Picked, UInt32 Record);
+
         /// \brief Works out where the rows stand, keeping what the keyboard and scrolling read of it.
         ///
         /// \param List The list to survey.
@@ -507,14 +548,6 @@ namespace ZyPlugin::UI
         /// \param Layout The place of the rows.
         /// \return `true` if the row moved or changed its size, `false` otherwise.
         static Bool Place(Element List, ConstRef<Cell> Entry, ConstRef<Grid> Layout);
-
-        /// \brief Gets the path of a record of the list, as the list's binding reads it now.
-        ///
-        /// \param List   The list holding the record.
-        /// \param Record The position of the record.
-        /// \param Output Receives the path, its last step naming the record.
-        /// \return `true` if the list is bound to one, `false` otherwise.
-        static Bool Locate(Element List, UInt32 Record, Ref<Path> Output);
 
         /// \brief Destroys every row, so the next update makes them again.
         ///
