@@ -68,6 +68,7 @@ namespace ZyPlugin::UI
         Adopt(Other.Has(Field::Region),      Region,      Other.Region);
         Adopt(Other.Has(Field::Slice),       Slice,       Other.Slice);
         Adopt(Other.Has(Field::ImageTint),   ImageTint,   Other.ImageTint);
+        Adopt(Other.Has(Field::Layer),       Layer,       Other.Layer);
 
         Mask |= Other.Mask;
     }
@@ -375,6 +376,16 @@ namespace ZyPlugin::UI
     {
         ImageTint = Value;
         Mask     |= Field::ImageTint;
+        return (* this);
+    }
+
+    // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
+    // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
+
+    Ref<Skin> Skin::SetLayer(UInt16 Value)
+    {
+        Layer = Value;
+        Mask |= Field::Layer;
         return (* this);
     }
 }

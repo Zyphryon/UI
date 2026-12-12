@@ -168,7 +168,8 @@ While an `Exit` plays, the element is still drawn but can no longer be hit, focu
 
 **Images.** A style can lay an image over its box without changing the box's size. `"Image"` is an address, a name from
 the theme's `"Images"` table, or an object of `Source`, `Region` (`[u0, v0, u1, v1]`), `Slice` (nine-slice borders in
-pixels of the image) and `Tint`. A variant can change one member and keep the rest, and `"Image": ""` removes it.
+pixels of the image), `Tint` and `Layer` (the slice shown of an array). A variant can change one member and keep the
+rest, and `"Image": ""` removes it.
 
 ```json
 "Images": { "Door": "Resources://Image/Door.tex" },

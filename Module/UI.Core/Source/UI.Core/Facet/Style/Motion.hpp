@@ -61,7 +61,8 @@ namespace ZyPlugin::UI
         static constexpr Skin::Field kImaging =
               Skin::Field::Image
             | Skin::Field::Region
-            | Skin::Field::Slice;
+            | Skin::Field::Slice
+            | Skin::Field::Layer;
 
         /// The values that make an element hold a motion at all.
         static constexpr Skin::Field kDriven  =

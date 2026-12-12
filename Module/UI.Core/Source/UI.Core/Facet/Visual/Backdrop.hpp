@@ -38,5 +38,8 @@ namespace ZyPlugin::UI
 
         /// The colour the image is multiplied by.
         Color                      Tint   = Color::White();
+
+        /// The slice of the image shown when it is an array, ignored otherwise.
+        UInt16                     Layer  = 0;
     };
 }

@@ -838,6 +838,11 @@ namespace ZyPlugin::UI
         {
             Layer->Slice  = Values.Slice;
         }
+
+        if (Values.Has(Skin::Field::Layer))
+        {
+            Layer->Layer  = Values.Layer;
+        }
         return false;
     }
 }

@@ -62,6 +62,7 @@ namespace ZyPlugin::UI
             Region      = 1ull << 29,  ///< The part of that image shown.
             Slice       = 1ull << 30,  ///< The border of that image kept unstretched, which slices it in nine.
             ImageTint   = 1ull << 31,  ///< The colour that image is multiplied by.
+            Layer       = 1ull << 32,  ///< The slice of that image shown, when it is an array.
         };
         ZY_DEFINE_BITWISE_FRIEND_ENUM(Field)
 
@@ -163,6 +164,9 @@ namespace ZyPlugin::UI
 
         /// The colour that image is multiplied by.
         Color                      ImageTint   = Color::White();
+
+        /// The slice of that image shown when it is an array, ignored otherwise.
+        UInt16                     Layer       = 0;
 
         /// \brief Checks whether the skin gives a value.
         ///
@@ -363,6 +367,12 @@ namespace ZyPlugin::UI
         /// \param Value The colour every texel of the image is multiplied by.
         /// \return This skin, so further values chain onto it.
         Ref<Skin> SetImageTint(Color Value);
+
+        /// \brief Gives the slice of the image shown, when it is an array.
+        ///
+        /// \param Value The slice, counted from zero.
+        /// \return This skin, so further values chain onto it.
+        Ref<Skin> SetLayer(UInt16 Value);
 
     private:
 

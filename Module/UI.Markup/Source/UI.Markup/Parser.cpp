@@ -542,21 +542,26 @@ namespace ZyPlugin::UI
         const ConstPtr<JsonValue> Region = Find(Value, "Region");
         const ConstPtr<JsonValue> Slice  = Find(Value, "Slice");
         const ConstPtr<JsonValue> Tint   = Find(Value, "Tint");
+        const ConstPtr<JsonValue> Layer  = Find(Value, "Layer");
 
-        Bool Failed = Source && !ParseSource(Context, * Source, Output.Image);
-        Failed      = Failed || (Region && !ParseRegion(* Region, Output.Region));
-        Failed      = Failed || (Slice && !ParseEdges(* Slice, Output.Slice));
-        Failed      = Failed || (Tint && !ParseColor(Context, * Tint, Output.ImageTint));
+        Real32 Slot   = 0.0f;
+        Bool   Failed = Source && !ParseSource(Context, * Source, Output.Image);
+        Failed        = Failed || (Region && !ParseRegion(* Region, Output.Region));
+        Failed        = Failed || (Slice && !ParseEdges(* Slice, Output.Slice));
+        Failed        = Failed || (Tint && !ParseColor(Context, * Tint, Output.ImageTint));
+        Failed        = Failed || (Layer && (!ParseNumber(* Layer, Slot) || Slot < 0.0f || Slot > 65535.0f));
 
         if (Failed)
         {
             return false;
         }
+        Output.Layer = static_cast<UInt16>(Slot);
 
         Bits = SetOrClearBit(Skin::Field::None, Skin::Field::Image,     Source != nullptr);
         Bits = SetOrClearBit(Bits,              Skin::Field::Region,    Region != nullptr);
         Bits = SetOrClearBit(Bits,              Skin::Field::Slice,     Slice  != nullptr);
         Bits = SetOrClearBit(Bits,              Skin::Field::ImageTint, Tint   != nullptr);
+        Bits = SetOrClearBit(Bits,              Skin::Field::Layer,     Layer  != nullptr);
         return true;
     }
 

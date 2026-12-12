@@ -551,11 +551,11 @@ namespace ZyPlugin::UI
 
         if (Layer->Slice.IsEmpty())
         {
-            Canvas.DrawImage(* Layer->Source, Element.Frame, Layer->Region, Tint, Element.Radius);
+            Canvas.DrawImage(* Layer->Source, Element.Frame, Layer->Region, Tint, Element.Radius, Layer->Layer);
         }
         else
         {
-            Canvas.DrawSliced(* Layer->Source, Element.Frame, Layer->Region, Layer->Slice, Tint);
+            Canvas.DrawSliced(* Layer->Source, Element.Frame, Layer->Region, Layer->Slice, Tint, Layer->Layer);
         }
     }
 
