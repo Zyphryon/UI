@@ -370,13 +370,21 @@ namespace ZyPlugin::UI
 
     void Interface::React(Text Action, UInt64 Kind, Reaction Code)
     {
-        // What bubbles up from a control's parts, and any other event, passes on untouched.
-        auto Hear = [Kind, Code = ::Move(Code)](Ref<Interface> Owner, ConstRef<Event> Message, Handle Self)
+        // Dispatch takes a copy so the action can unbind itself. Share the callback across those copies.
+        struct Callback final : Retainable<Callback>
+        {
+            Reaction Code;
+        };
+
+        Retainer<Callback> Held = Retainer<Callback>::Create();
+        Held->Code = ::Move(Code);
+
+        auto Hear = [Kind, Held = ::Move(Held)](Ref<Interface> Owner, ConstRef<Event> Message, Handle Self)
         {
             // The event keeps bubbling, as a menu or dialog holding the control waits for it to close.
             if (Message.Kind == Kind && Message.Target == Self)
             {
-                Code(Element(Owner, Self));
+                Held->Code(Element(Owner, Self));
             }
             return false;
         };
