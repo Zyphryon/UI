@@ -19,7 +19,6 @@
 #include "UI.Core/Facet/Visual/Look.hpp"
 #include "UI.Core/Facet/Visual/Scroll.hpp"
 #include "UI.Core/Interface.hpp"
-#include "UI.Core/Style/Keyframe.hpp"
 #include "UI.Core/Style/Theme.hpp"
 
 // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
@@ -83,31 +82,34 @@ namespace ZyPlugin::UI
         }
 
         // Only the element's own hidden state plays it in or out, and what it holds goes along with it.
-        if (const Bool Hidden = Target.IsHidden(Row); Hidden != State.Hidden)
-        {
-            const UInt64 Once = Hidden ? Values.Exit : Values.Enter;
+        const Bool   Hidden = Target.IsHidden(Row);
+        const UInt64 Name   = Hidden != State.Hidden ? (Hidden ? Values.Exit : Values.Enter) : State.Once;
 
+        const ConstPtr<Animation> Loop = Seek(State.Loop);
+        const ConstPtr<Animation> Once = Seek(Name);
+
+        if (Hidden != State.Hidden)
+        {
             State.Hidden    = Hidden;
-            State.Once      = Seek(Once) ? Once : 0;
+            State.Once      = Once ? Name : 0;
             State.OnceClock = Playback();
-            State.Leaving   = Hidden && State.Once != 0;
+            State.Leaving   = Hidden && Once;
         }
 
         // Each animation runs as the theme times it now, so one a new theme retimes plays on from where it stands.
-        if (const ConstPtr<Animation> Loop = Seek(State.Loop))
+        if (Loop)
         {
             State.LoopClock.SetDuration(Loop->Duration);
             State.LoopClock.SetRepeat(Loop->Alternate ? Repeat::Mirror : Repeat::Loop);
             State.LoopClock.SetLaps(Loop->Repeat);
         }
 
-        if (const ConstPtr<Animation> Once = Seek(State.Once))
+        if (Once)
         {
             State.OnceClock.SetDuration(Once->Duration);
         }
 
-        Compose(State);
-        Apply(Element, State.Shown, State.Touched);
+        Compose(Element, State, Loop, Once);
 
         if (!State.Listed && (State.Shifting || State.Loop != 0 || State.Once != 0))
         {
@@ -178,10 +180,16 @@ namespace ZyPlugin::UI
     {
         const UInt64              Identifier = Identify(Name);
         const ConstPtr<Animation> Clip       = Seek(Identifier);
-        Ref<Motion>               Track      = Hold(Element, mOwner.HasState(Element, State::Hidden));
+
+        if (!Clip)
+        {
+            return false;
+        }
+
+        Ref<Motion> Track = Hold(Element, mOwner.HasState(Element, State::Hidden));
 
         // An element playing its way out keeps its exit, as it is about to go.
-        if (!Clip || Track.Leaving)
+        if (Track.Leaving)
         {
             return false;
         }
@@ -220,9 +228,8 @@ namespace ZyPlugin::UI
 
         // A new motion starts where the element stands, so nothing moves until a skin or an animation says so.
         Ref<Motion> Track = mOwner.Add<Motion>(Element);
-        Track.Shown  = Capture(Element.GetSlot());
-        Track.Own    = Track.Shown;
-        Track.Goal   = Track.Shown;
+        Track.Own    = Capture(Element.GetSlot());
+        Track.Goal   = Track.Own;
         Track.Hidden = Hidden;
         return Track;
     }
@@ -341,113 +348,86 @@ namespace ZyPlugin::UI
             State.Once = 0;
         }
 
-        Compose(State);
-        Apply(Element, State.Shown, State.Touched);
+        return Compose(Element, State, Loop, State.Once ? Once : nullptr);
+    }
 
-        // An endless loop of no length never ends its clock, so only one that takes some time plays.
+    // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
+    // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
+
+    Bool Animator::Compose(Handle Element, Ref<Motion> State, ConstPtr<Animation> Loop, ConstPtr<Animation> Once)
+    {
         const Bool Looping = Loop && Loop->Duration > 0.0f && !State.LoopClock.IsComplete();
+        const Bool Playing = Once && Once->Duration > 0.0f;
+
+        if (!Looping && !Playing)
+        {
+            Apply(Element, State.Own, State.Touched);
+            return State.Shifting || State.Once != 0;
+        }
+
+        Appearance Shown = State.Own;
+
+        if (Looping)
+        {
+            State.Touched |= Overlay(Shown, * Loop, State.LoopClock.GetProgress());
+        }
+
+        if (Playing)
+        {
+            State.Touched |= Overlay(Shown, * Once, State.OnceClock.GetProgress());
+        }
+
+        Apply(Element, Shown, State.Touched);
         return State.Shifting || Looping || State.Once != 0;
     }
 
     // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
     // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
 
-    void Animator::Compose(Ref<Motion> State)
+    Skin::Field Animator::Overlay(Ref<Appearance> Output, ConstRef<Animation> Clip, Real32 Share)
     {
-        State.Shown = State.Own;
-
-        // A loop that ran its count is gone, as an ended CSS animation leaves the element's own values.
-        if (const ConstPtr<Animation> Loop = Seek(State.Loop); Loop && Loop->Duration > 0.0f)
-        {
-            if (!State.LoopClock.IsComplete())
-            {
-                Overlay(* Loop, State.LoopClock.GetProgress(), State.Own, State.Shown, State.Touched);
-            }
-        }
-
-        if (const ConstPtr<Animation> Once = Seek(State.Once); Once && Once->Duration > 0.0f)
-        {
-            const Appearance Beneath = State.Shown;
-            Overlay(* Once, State.OnceClock.GetProgress(), Beneath, State.Shown, State.Touched);
-        }
-    }
-
-    // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
-    // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
-
-    void Animator::Overlay(ConstRef<Animation>  Clip,
-                           Real32               Share,
-                           ConstRef<Appearance> Beneath,
-                           Ref<Appearance>      Output,
-                           Ref<Skin::Field>     Touched)
-    {
-        if (Clip.Keys.IsEmpty())
-        {
-            return;
-        }
-
-        // Each key is lifted over the values beneath once, so every value it leaves out is the element's own.
-        mLifted.Clear();
+        Skin::Field Mask = Skin::Field::None;
 
         for (ConstRef<Keyframe> Key : Clip.Keys)
         {
-            Lay(mLifted.Append(Beneath), Key.Values);
-            Touched |= Key.Values.Mask & Motion::kMoving;
+            Mask |= Key.Values.Mask;
         }
 
-        for (UInt64 Bits = static_cast<UInt64>(Motion::kMoving); Bits != 0; Bits &= Bits - 1)
+        Fields([&]<typename Type>(Skin::Field Bit, Type Appearance::* Shown, Type Skin::* Given)
         {
-            Tween(Clip, Share, static_cast<Skin::Field>(Bits & (~Bits + 1ull)), Beneath, Output);
-        }
-    }
-
-    // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
-    // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
-
-    void Animator::Tween(ConstRef<Animation>  Clip,
-                         Real32               Share,
-                         Skin::Field          Bit,
-                         ConstRef<Appearance> Beneath,
-                         Ref<Appearance>      Output) const
-    {
-        constexpr UInt kNone = kMaximum<UInt>;
-
-        UInt Before = kNone;
-        UInt After  = kNone;
-
-        // The keys around the share give the value, the values beneath standing in past either end.
-        for (UInt Index = 0; Index < Clip.Keys.GetSize(); ++Index)
-        {
-            ConstRef<Keyframe> Key = Clip.Keys[Index];
-
-            if (!Key.Values.Has(Bit))
+            if (!HasBit(Mask, Bit))
             {
-                continue;
+                return;
             }
 
-            if (Key.At <= Share)
+            // Each field has its own keys, with the value already shown standing in at either missing end.
+            ConstPtr<Keyframe> Before = nullptr;
+            ConstPtr<Keyframe> After  = nullptr;
+
+            for (ConstRef<Keyframe> Key : Clip.Keys)
             {
-                Before = Index;
+                if (!Key.Values.Has(Bit))
+                {
+                    continue;
+                }
+                if (Key.At > Share)
+                {
+                    After = AddressOf(Key);
+                    break;
+                }
+                Before = AddressOf(Key);
             }
-            else if (After == kNone)
-            {
-                After = Index;
-            }
-        }
 
-        if (Before == kNone && After == kNone)
-        {
-            return;
-        }
+            const Real32 Start = Before ? Before->At : 0.0f;
+            const Real32 End   = After ? After->At : 1.0f;
+            const Real32 Local = End > Start ? Remap(Share, Start, End, 0.0f, 1.0f) : 1.0f;
 
-        const Real32 Start = Before == kNone ? 0.0f : Clip.Keys[Before].At;
-        const Real32 End   = After  == kNone ? 1.0f : Clip.Keys[After].At;
-        const Real32 Local = End > Start ? Remap(Share, Start, End, 0.0f, 1.0f) : 1.0f;
-
-        ConstRef<Appearance> From = Before == kNone ? Beneath : mLifted[Before];
-        ConstRef<Appearance> To   = After  == kNone ? Beneath : mLifted[After];
-
-        Blend(Output, From, To, Ease(Clip.Curve, Local), Bit);
+            Ref<Type>      Value = Output.*Shown;
+            ConstRef<Type> From  = Before ? Before->Values.*Given : Value;
+            ConstRef<Type> To    = After ? After->Values.*Given : Value;
+            Value = Mix(From, To, Ease(Clip.Curve, Local));
+        });
+        return Mask & Motion::kMoving;
     }
 
     // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
@@ -707,7 +687,7 @@ namespace ZyPlugin::UI
     {
         if (const ConstPtr<Scroll> Roll = Owner.Peek<Scroll>(Slot))
         {
-            Output.Thumb       = Roll->Thumb;
+            Output.Thumb = Roll->Thumb;
         }
     }
 
@@ -763,7 +743,7 @@ namespace ZyPlugin::UI
     {
         if (const ConstPtr<Backdrop> Layer = Owner.Peek<Backdrop>(Slot))
         {
-            Output.ImageTint   = Layer->Tint;
+            Output.ImageTint = Layer->Tint;
         }
     }
 

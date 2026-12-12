@@ -13,13 +13,8 @@
 // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
 
 #include "UI.Core/Facet/Style/Motion.hpp"
-#include "UI.Core/Handle.hpp"
-#include "UI.Core/Pane.hpp"
 #include "UI.Core/Style/Animation.hpp"
-#include "UI.Core/Style/Appearance.hpp"
-#include "UI.Core/Style/Skin.hpp"
 #include "UI.Core/Tree.hpp"
-#include "UI.Core/Types.hpp"
 
 // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
 // [   CODE   ]
@@ -137,36 +132,22 @@ namespace ZyPlugin::UI
         /// \return `true` if anything of it still runs, `false` otherwise.
         Bool Advance(Handle Element, Ref<Motion> State);
 
-        /// \brief Works out the values an element shows, its own with its animations played over them.
+        /// \brief Applies the element's own values with its loop and one-shot animation over them.
         ///
-        /// \param State The motion of the element, whose shown values are written.
-        void Compose(Ref<Motion> State);
+        /// \param Element The element to dress.
+        /// \param State   The motion holding its clocks and the values it shows.
+        /// \param Loop    The repeating animation, or `nullptr` for none.
+        /// \param Once    The animation played once, or `nullptr` for none.
+        /// \return `true` while the element still moves, `false` otherwise.
+        Bool Compose(Handle Element, Ref<Motion> State, ConstPtr<Animation> Loop, ConstPtr<Animation> Once);
 
-        /// \brief Plays an animation over some values at a share of its run.
+        /// \brief Blends the fields an animation names over the values already shown.
         ///
-        /// \param Clip    The animation played.
-        /// \param Share   The share of the run, over nought through one.
-        /// \param Beneath The values beneath it, which stand at either end and wherever no key gives a value.
-        /// \param Output  Receives the values, written only where a key gives one.
-        /// \param Touched Receives the values any of its keys give, added to the ones it held.
-        void Overlay(ConstRef<Animation>  Clip,
-                     Real32               Share,
-                     ConstRef<Appearance> Beneath,
-                     Ref<Appearance>      Output,
-                     Ref<Skin::Field>     Touched);
-
-        /// \brief Plays one value of an animation, between the keys around a share of its run that give it.
-        ///
-        /// \param Clip    The animation, whose keys were lifted over the values beneath it.
-        /// \param Share   The share of the run, over nought through one.
-        /// \param Bit     The single value played.
-        /// \param Beneath The values beneath the animation, which stand in past its first or last key.
-        /// \param Output  Receives the value.
-        void Tween(ConstRef<Animation>  Clip,
-                   Real32               Share,
-                   Skin::Field          Bit,
-                   ConstRef<Appearance> Beneath,
-                   Ref<Appearance>      Output) const;
+        /// \param Output Receives the blended values over those it held.
+        /// \param Clip   The animation whose keys give the values.
+        /// \param Share  The share of the run, over nought through one.
+        /// \return The fields the animation touched.
+        static Skin::Field Overlay(Ref<Appearance> Output, ConstRef<Animation> Clip, Real32 Share);
 
         /// \brief Finds an animation of the theme.
         ///
@@ -366,12 +347,12 @@ namespace ZyPlugin::UI
         /// \return `true` if its size or typeface changed, `false` otherwise.
         static Bool FitCaption(Ref<Tree> Owner, Handle Element, ConstRef<Skin> Values);
 
-        /// \brief Gives a skin image its image, region and slice, as the interface's own applier.
+        /// \brief Applies the image a skin lays over the box.
         ///
         /// \param Owner   The tree the element stands in.
-        /// \param Element The element whose skin image takes the values, which is given one when the skin names any.
-        /// \param Values  The skin giving the values.
-        /// \return `false` always, since an image is only drawn and never measured.
+        /// \param Element The element to dress.
+        /// \param Values  The skin giving the image.
+        /// \return `false` because a backdrop never changes the size of the element.
         static Bool FitBackdrop(Ref<Tree> Owner, Handle Element, ConstRef<Skin> Values);
 
     private:
@@ -379,11 +360,10 @@ namespace ZyPlugin::UI
         // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
         // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
 
-        Ref<Interface>       mOwner;
-        Real64               mClock;
-        Sequence<Handle>     mMoving;
-        Sequence<Handle>     mDismissed;
-        Sequence<Appearance> mLifted;
-        Sequence<Applier>    mAppliers;
+        Ref<Interface>    mOwner;
+        Real64            mClock;
+        Sequence<Handle>  mMoving;
+        Sequence<Handle>  mDismissed;
+        Sequence<Applier> mAppliers;
     };
 }

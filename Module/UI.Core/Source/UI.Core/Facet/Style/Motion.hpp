@@ -71,9 +71,6 @@ namespace ZyPlugin::UI
             | Skin::Field::Enter
             | Skin::Field::Exit;
 
-        /// The values the element shows, its own with every animation played over them.
-        Appearance  Shown;
-
         /// The values of its own, as the transition leaves them, before any animation is played over them.
         Appearance  Own;
 
