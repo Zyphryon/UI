@@ -106,17 +106,19 @@ namespace ZyPlugin::UI
         /// The distance a tooltip stands from the pointer, in units, clear of the cursor's arrow.
         static constexpr Real32 kGap = 16.0f;
 
-        /// \brief Holds the tooltips of one interface, as what the pointer rests on and what shows.
+        /// \brief Specifies what the tooltip of the element under the pointer is doing.
+        enum class Phase : UInt8
+        {
+            Waiting,  ///< Waits for the pointer to rest.
+            Shown,    ///< Shows the tooltip.
+            Hushed,   ///< Keeps the tooltip hidden until the pointer leaves.
+        };
+
+        /// \brief Holds the tooltip of one interface.
         struct Session final
         {
-            /// The nearest element showing a tooltip the pointer rests on.
-            Handle Hinted;
-
-            /// The element a press or the wheel hid the tooltip of, until the pointer leaves it.
-            Handle Hushed;
-
-            /// The element the tooltip shows for, or one naming nothing while none shows.
-            Handle Shown;
+            /// The nearest element under the pointer with a tooltip, or one naming nothing.
+            Handle Source;
 
             /// The root of the pane the tooltips are shown in.
             Handle Pane;
@@ -126,6 +128,9 @@ namespace ZyPlugin::UI
 
             /// The time it must rest before the tooltip shows, in seconds.
             Real32 Delay = 0.5f;
+
+            /// The phase of the current tooltip, reset when the pointer leaves its source.
+            Phase  Stage = Phase::Waiting;
         };
 
         /// \brief Fills a tooltip with the line of text its element gives.
@@ -171,10 +176,9 @@ namespace ZyPlugin::UI
 
         /// \brief Empties the tooltip's pane and fills it from an element's tooltip.
         ///
-        /// \param Owner  The interface the tooltips run on.
-        /// \param Run    The tooltips, whose pane is filled.
-        /// \param Source The element whose tooltip fills the pane, which must show one.
-        static void Fill(Ref<Interface> Owner, Ref<Session> Run, Handle Source);
+        /// \param Owner The interface the tooltips run on.
+        /// \param Run   The tooltip whose source fills its pane.
+        static void Fill(Ref<Interface> Owner, ConstRef<Session> Run);
 
         /// \brief Shows the tooltip of the element the pointer rests on, near the pointer.
         ///

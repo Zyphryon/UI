@@ -158,7 +158,7 @@ namespace ZyPlugin::UI
             Handle  Candidate;
 
             /// The point that press went down at, in units of the interface.
-            Vector2 PressAt;
+            Vector2 Press;
 
             /// The element carried, or one naming nothing while no drag runs.
             Handle  Dragged;

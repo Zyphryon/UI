@@ -163,7 +163,7 @@ namespace ZyPlugin::UI
         if (const Ptr<Session> Run = Owner.Find<Session>())
         {
             Hush(Owner, * Run);
-            Run->Hushed = Run->Hinted;
+            Run->Stage = Phase::Hushed;
         }
     }
 
@@ -174,9 +174,9 @@ namespace ZyPlugin::UI
     {
         const Ptr<Session> Run = Owner.Find<Session>();
 
-        if (Run && Owner.IsAlive(Run->Pane) && Owner.Has<Hint>(Run->Shown))
+        if (Run && Run->Stage == Phase::Shown && Owner.IsAlive(Run->Pane) && Owner.Has<Hint>(Run->Source))
         {
-            Fill(Owner, * Run, Run->Shown);
+            Fill(Owner, * Run);
         }
     }
 
@@ -233,11 +233,10 @@ namespace ZyPlugin::UI
         Ref<Session> Run = * Owner.Find<Session>();
 
         // Moving on to another element starts the wait over.
-        if (const Handle Source = Hinted(Owner, Owner.GetOver()); Source != Run.Hinted)
+        if (const Handle Source = Hinted(Owner, Owner.GetOver()); Source != Run.Source)
         {
             Hush(Owner, Run);
-            Run.Hinted = Source;
-            Run.Hushed = Handle();
+            Run.Source = Source;
         }
     }
 
@@ -246,20 +245,24 @@ namespace ZyPlugin::UI
 
     void Tooltip::OnLinger(Ref<Interface> Owner, Real32 Delta)
     {
-        Ref<Session>    Run   = * Owner.Find<Session>();
-        Ref<Dispatcher> Route = Owner.GetDispatcher();
+        Ref<Session> Run = * Owner.Find<Session>();
 
-        // A tooltip whose element went away, was hidden with its pane, or lost its tooltip, goes with it.
-        if (Run.Shown.IsValid() && (!Owner.Has<Hint>(Run.Shown) || !Route.IsShown(Run.Shown)))
+        if (!Run.Source.IsValid() || Run.Stage == Phase::Hushed)
         {
-            Hush(Owner, Run);
+            return;
         }
 
-        const Bool Hinted  = Owner.Has<Hint>(Run.Hinted) && Route.IsShown(Run.Hinted);
-        const Bool Pending = Hinted && Run.Hinted != Run.Hushed && Run.Hinted != Run.Shown;
-        const Bool Waiting = Pending && !Drag::GetDragged(Owner).IsValid() && !Owner.GetCursor().IsHeld();
+        // A tooltip whose element went away, was hidden with its pane, or lost its tooltip, goes with it.
+        if (!Owner.Has<Hint>(Run.Source) || !Owner.GetDispatcher().IsShown(Run.Source))
+        {
+            if (Run.Stage == Phase::Shown)
+            {
+                Hush(Owner, Run);
+            }
+            return;
+        }
 
-        if (!Waiting)
+        if (Run.Stage == Phase::Shown || Owner.GetCursor().IsHeld() || Drag::GetDragged(Owner).IsValid())
         {
             return;
         }
@@ -290,23 +293,19 @@ namespace ZyPlugin::UI
     // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
     // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
 
-    void Tooltip::Fill(Ref<Interface> Owner, Ref<Session> Run, Handle Source)
+    void Tooltip::Fill(Ref<Interface> Owner, ConstRef<Session> Run)
     {
-        Sequence<Handle> Shown;
-        Owner.Children(Run.Pane, [&Shown](Handle Child)
+        for (Handle Child = Owner.GetFirst(Run.Pane); Child.IsValid();)
         {
-            Shown.Append(Child);
-        });
-
-        for (const Handle Child : Shown)
-        {
+            const Handle Next = Owner.GetNext(Child);
             Owner.Destroy(Child);
+            Child = Next;
         }
 
         // Copied, since the code may add a facet and move this store.
-        const Filler  Code = Owner.Get<Hint>(Source)->Fill;
+        const Filler  Code = Owner.Get<Hint>(Run.Source)->Fill;
         const Element Holder(Owner, Run.Pane);
-        const Element Explained(Owner, Source);
+        const Element Explained(Owner, Run.Source);
 
         if (Code.IsEmpty())
         {
@@ -334,7 +333,7 @@ namespace ZyPlugin::UI
         }
 
         // What it showed for another element goes, even while it still fades out.
-        Fill(Owner, Run, Run.Hinted);
+        Fill(Owner, Run);
 
         const Vector2 Corner = Owner.GetPointer() + Vector2(kGap * 0.5f, kGap);
         Ref<Box>      Shape  = Owner.EditBox(Run.Pane);
@@ -343,7 +342,7 @@ namespace ZyPlugin::UI
 
         Owner.SetState(Run.Pane, State::Hidden, false);
         Owner.Raise(Run.Pane);
-        Run.Shown = Run.Hinted;
+        Run.Stage = Phase::Shown;
     }
 
     // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
@@ -352,12 +351,12 @@ namespace ZyPlugin::UI
     void Tooltip::Hush(Ref<Interface> Owner, Ref<Session> Run)
     {
         // Hidden rather than emptied, so it plays its way out showing what it showed.
-        if (Run.Shown.IsValid() && Owner.IsAlive(Run.Pane))
+        if (Run.Stage == Phase::Shown && Owner.IsAlive(Run.Pane))
         {
             Owner.SetState(Run.Pane, State::Hidden, true);
         }
 
-        Run.Shown = Handle();
+        Run.Stage = Phase::Waiting;
         Run.Clock = 0.0f;
     }
 }

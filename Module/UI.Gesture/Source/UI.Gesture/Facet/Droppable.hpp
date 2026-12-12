@@ -31,5 +31,14 @@ namespace ZyPlugin::UI
 
         /// The identifiers of the kinds it accepts, or none to accept every kind.
         Sequence<UInt64> Kinds;
+
+        /// \brief Checks whether the element accepts a kind of drag.
+        ///
+        /// \param Kind The identifier the source carries.
+        /// \return `true` if any kind or this one is accepted, `false` otherwise.
+        ZY_INLINE Bool Accepts(UInt64 Kind) const
+        {
+            return Kinds.IsEmpty() || Kinds.Contains(Kind);
+        }
     };
 }

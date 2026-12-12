@@ -89,7 +89,7 @@ namespace ZyPlugin::UI
         const ConstPtr<Droppable> Accepted = Target.Get<Droppable>();
         const ConstPtr<Draggable> Carried  = Source.Get<Draggable>();
 
-        return Accepted && Carried && (Accepted->Kinds.IsEmpty() || Accepted->Kinds.Contains(Carried->Kind));
+        return Accepted && Carried && Accepted->Accepts(Carried->Kind);
     }
 
     // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
@@ -296,7 +296,7 @@ namespace ZyPlugin::UI
 
         Ref<Session> Run = * Owner.Find<Session>();
         Run.Candidate = Carrier(Owner, Owner.GetOver());
-        Run.PressAt   = Owner.GetPointer();
+        Run.Press     = Owner.GetPointer();
     }
 
     // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
@@ -311,7 +311,8 @@ namespace ZyPlugin::UI
             return false;
         }
 
-        Ref<Session> Run = * Owner.Find<Session>();
+        Ref<Session> Run   = * Owner.Find<Session>();
+        const Real32 Limit = kThreshold * kThreshold;
 
         // What is carried follows the pointer, and one that died ends the drag.
         if (Run.Dragged.IsValid())
@@ -323,7 +324,7 @@ namespace ZyPlugin::UI
             }
             Carry(Owner, Run);
         }
-        else if (Owner.IsAlive(Run.Candidate) && Owner.GetPointer().GetDistance(Run.PressAt) >= kThreshold)
+        else if (Owner.IsAlive(Run.Candidate) && Owner.GetPointer().GetDistanceSquared(Run.Press) >= Limit)
         {
             // A press becomes a drag once it moved too far to be a click.
             Lift(Owner, Run);
@@ -402,9 +403,13 @@ namespace ZyPlugin::UI
 
     Handle Drag::Receiver(Ref<Interface> Owner, ConstRef<Session> Run, Handle Element)
     {
-        for (Handle Current = Element; Current.IsValid(); Current = Owner.GetParent(Current))
+        const ConstPtr<Draggable> Source = Owner.Get<Draggable>(Run.Dragged);
+
+        for (Handle Current = Element; Source && Current.IsValid(); Current = Owner.GetParent(Current))
         {
-            if (!Owner.Has<Droppable>(Current))
+            const ConstPtr<Droppable> Target = Owner.Get<Droppable>(Current);
+
+            if (!Target)
             {
                 continue;
             }
@@ -415,9 +420,7 @@ namespace ZyPlugin::UI
                 return Handle();
             }
 
-            const Bool Accepted = Accepts(UI::Element(Owner, Current), UI::Element(Owner, Run.Dragged));
-
-            if (Accepted && Owner.GetDispatcher().IsUsable(Current))
+            if (Target->Accepts(Source->Kind) && Owner.GetDispatcher().IsUsable(Current))
             {
                 return Current;
             }
@@ -438,7 +441,7 @@ namespace ZyPlugin::UI
         Tooltip::Silence(Owner);
 
         Run.Dragged = Source;
-        Run.Hold    = Run.PressAt - Owner.GetFrame(Source).GetPosition();
+        Run.Hold    = Run.Press - Owner.GetFrame(Source).GetPosition();
 
         Owner.SetState(Source, Dragging(), true);
 
@@ -576,19 +579,19 @@ namespace ZyPlugin::UI
         const Rect Frame = Owner.GetFrame(Source);
 
         // Walked a level at a time, so every copy is made after its parent and before its younger siblings.
-        Sequence<Fold> Queue;
+        Sequence<Fold, kMaxGhost> Queue;
         Queue.Append(Source, Ghost);
 
-        for (UInt Cursor = 0; Cursor < Queue.GetSize() && Cursor < kMaxGhost; ++Cursor)
+        for (UInt Cursor = 0; Cursor < Queue.GetSize(); ++Cursor)
         {
             const Fold   Next = Queue[Cursor];
             const Handle Made = Owner.Create(Next.Into);
 
             Imitate(Owner, Next.From, Made);
 
-            for (Handle Child = Owner.GetFirst(Next.From); Child.IsValid(); Child = Owner.GetNext(Child))
+            for (Handle Row = Owner.GetFirst(Next.From); Row.IsValid() && !Queue.IsFull(); Row = Owner.GetNext(Row))
             {
-                Queue.Append(Child, Made);
+                Queue.Append(Row, Made);
             }
         }
 
@@ -614,8 +617,7 @@ namespace ZyPlugin::UI
         // Copied out first, since adding the facet may move the store holding the original.
         if (const ConstPtr<Type> Found = Owner.Get<Type>(From))
         {
-            const Type Copied = * Found;
-            Owner.Add<Type>(Into, Copied);
+            Owner.Add<Type>(Into, Type(* Found));
         }
     }
 
