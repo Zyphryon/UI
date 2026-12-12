@@ -72,23 +72,44 @@ a registered widget or another template. Define defaults in `Parameters` and ref
 
 ```json
 {
-    "Templates": {
-        "Setting": {
-            "Parameters": { "Caption": "Volume" },
-            "Flow": "Row", "Gap": 8,
-            "Children": [
-                { "Widget": "Label", "Text": "$Caption", "Grow": 1 },
-                { "Widget": "Slider", "Width": 160, "Value": "{Settings.Volume}", "Action": "Volume" }
-            ]
+  "Templates": {
+    "Setting": {
+      "Parameters": {
+        "Caption": "Volume"
+      },
+      "Flow": "Row",
+      "Gap": 8,
+      "Children": [
+        {
+          "Widget": "Label",
+          "Text": "$Caption",
+          "Grow": 1
         },
-        "Settings": {
-            "Layer": "Window", "Width": 320, "Padding": 12,
-            "Children": [
-                { "Widget": "Setting", "Caption": "Music" },
-                { "Widget": "Checkbox", "Text": "Show names", "Checked": "{Settings.ShowNames}" }
-            ]
+        {
+          "Widget": "Slider",
+          "Width": 160,
+          "Value": "{Settings.Volume}",
+          "Action": "Volume"
         }
+      ]
+    },
+    "Settings": {
+      "Layer": "Window",
+      "Width": 320,
+      "Padding": 12,
+      "Children": [
+        {
+          "Widget": "Setting",
+          "Caption": "Music"
+        },
+        {
+          "Widget": "Checkbox",
+          "Text": "Show names",
+          "Checked": "{Settings.ShowNames}"
+        }
+      ]
     }
+  }
 }
 ```
 
@@ -142,7 +163,7 @@ Binder::Attach(Volume, "{Settings.Volume}", Binder::Put<Real32, &Slider::SetValu
 ```
 
 For translations, load each `.lang` file with `mLexicon.Read("English", Source, Error)` and call
-`Binder::SetLexicon(mInterface, AddressOf(mLexicon))`. A file such as `{"Menu":{"Play":"Play"}}` defines
+`Binder::SetLexicon(mInterface, AddressOf(mLexicon))`. A file such as `{ "Menu": { "Play": "Play" } }` defines
 `@Menu.Play`. Translations can contain bindings. `SetLanguage` refreshes them on the next update.
 Missing keys display their name and log once.
 
@@ -155,17 +176,41 @@ A failed load keeps the previous theme.
 
 ```json
 {
-    "Colors": { "Gold": "#F0D98F" },
-    "Styles": {
-        "Button": {
-            "Background": "#2E3645", "Radius": 6, "Padding": [12, 6], "Transition": 0.12,
-            "When": {
-                "Hover": { "Glow": { "Color": ["Gold", 0.18], "Blur": 8 } },
-                "Press": { "Scale": 0.97 }
-            }
+  "Colors": {
+    "Gold": "#F0D98F"
+  },
+  "Styles": {
+    "Button": {
+      "Background": "#2E3645",
+      "Radius": 6,
+      "Padding": [
+        12,
+        6
+      ],
+      "Transition": 0.12,
+      "When": {
+        "Hover": {
+          "Glow": {
+            "Color": [
+              "Gold",
+              0.18
+            ],
+            "Blur": 8
+          }
         },
-        "Button.Label": { "When": { "Hover": { "Tint": "Gold" } } }
+        "Press": {
+          "Scale": 0.97
+        }
+      }
+    },
+    "Button.Label": {
+      "When": {
+        "Hover": {
+          "Tint": "Gold"
+        }
+      }
     }
+  }
 }
 ```
 
@@ -180,13 +225,33 @@ alpha override such as `["Gold", 0.18]`.
 
 ```json
 {
-    "Images": { "Strip": "Resources://Image/Door.tex" },
-    "Styles": {
-        "Progress.Fill": { "Background": "Accent", "Radius": 4 },
-        "Slider.Fill": { "Image": { "Source": "Strip", "Region": [0, 0, 0.5, 1] } },
-        "Health": { "Base": "Progress" },
-        "Health.Fill": { "Base": "Progress.Fill", "Background": "#5FB572" }
+  "Images": {
+    "Strip": "Resources://Image/Door.tex"
+  },
+  "Styles": {
+    "Progress.Fill": {
+      "Background": "Accent",
+      "Radius": 4
+    },
+    "Slider.Fill": {
+      "Image": {
+        "Source": "Strip",
+        "Region": [
+          0,
+          0,
+          0.5,
+          1
+        ]
+      }
+    },
+    "Health": {
+      "Base": "Progress"
+    },
+    "Health.Fill": {
+      "Base": "Progress.Fill",
+      "Background": "#5FB572"
     }
+  }
 }
 ```
 
@@ -229,15 +294,28 @@ Use `Repeater` for long lists. It reuses visible rows, so bind every field that 
 
 ```json
 {
-    "Widget": "Repeater", "Name": "Bag", "Height": 240, "ItemHeight": 32,
-    "Items": "{Inventory}", "Selected": "{Ui.Picked}", "Multiple": true,
-    "ItemTemplate": {
-        "Flow": "Row", "Gap": 8,
-        "Children": [
-            { "Widget": "Label", "Text": "{Name}", "Grow": 1 },
-            { "Widget": "Label", "Text": "×{Count:0}" }
-        ]
-    }
+  "Widget": "Repeater",
+  "Name": "Bag",
+  "Height": 240,
+  "ItemHeight": 32,
+  "Items": "{Inventory}",
+  "Selected": "{Ui.Picked}",
+  "Multiple": true,
+  "ItemTemplate": {
+    "Flow": "Row",
+    "Gap": 8,
+    "Children": [
+      {
+        "Widget": "Label",
+        "Text": "{Name}",
+        "Grow": 1
+      },
+      {
+        "Widget": "Label",
+        "Text": "×{Count:0}"
+      }
+    ]
+  }
 }
 ```
 
