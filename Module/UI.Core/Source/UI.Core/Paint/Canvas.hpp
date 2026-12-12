@@ -759,13 +759,23 @@ namespace ZyPlugin::UI
         /// \return The slot of the material within its block.
         UInt32 AdoptMaterial(ConstRef<Material> Wanted);
 
+        /// \brief Records a transform or material once for a run of quads.
+        ///
+        /// \param Entries The values already on the tape.
+        /// \param Value   The value to reuse or append.
+        /// \return The index of the value on the tape.
+        template<typename Type>
+        static UInt16 Keep(Ref<Sequence<Type>> Entries, ConstRef<Type> Value);
+
         /// \brief Records the quad just emitted into the tape, with the batch, clip, transform and material.
         ///
         /// \param Drawn The quad.
         void Note(ConstRef<Quad> Drawn);
 
         /// \brief Orders the frame's quads for drawing with depth and lists the runs that draw them.
-        void Arrange();
+        ///
+        /// \param Output Receives the quads in draw order in the mapped vertex buffer.
+        void Arrange(Span<Quad> Output);
 
         /// \brief Sets a line of text up to be handed its glyphs.
         ///
@@ -989,7 +999,6 @@ namespace ZyPlugin::UI
         Sequence<Quad>                 mQuads;
         UInt32                         mCount;
         Sequence<Batch>                mBatches;
-        Sequence<Quad>                 mOrdered;
         Sequence<Pass>                 mPasses;
         Sequence<Material>             mMaterials;
         Sequence<Affine>               mAffines;
