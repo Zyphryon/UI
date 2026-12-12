@@ -198,19 +198,8 @@ namespace ZyPlugin::UI
 
     Ptr<Model> Model::GetRecord(Text List, UInt32 Index)
     {
-        Ptr<Entry> Found = nullptr;
-
-        // A plain name is found without building a path.
-        if (StrFind(List, '[') < 0)
-        {
-            Found = List.IsEmpty() ? nullptr : mEntries.Find(Digest(Identify(List)));
-        }
-        else if (Ref<Path> Where = mRoot->mPath; Path::Parse(List, Where))
-        {
-            const Ptr<Model> Owner = Walk(Where);
-            Found = Owner ? Owner->mEntries.Find(Digest(Where.Steps.GetBack().Key)) : nullptr;
-        }
-        return Found && Index < Found->Records.GetSize() ? Found->Records[Index].Grab() : nullptr;
+        const ConstPtr<Entry> Found = Seek(List);
+        return Found && Index < Found->Records.GetSize() ? AddressOf(* Found->Records[Index]) : nullptr;
     }
 
     // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
@@ -261,11 +250,7 @@ namespace ZyPlugin::UI
     // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
 
     Model::Model()
-        : mRoot     { this },
-          mParent   { nullptr },
-          mList     { 0 },
-          mKey      { 0 },
-          mRevision { 0 }
+        : Model(* this, nullptr, 0)
     {
     }
 
@@ -287,22 +272,30 @@ namespace ZyPlugin::UI
     void Model::Store(UInt64 Key, ConstRef<Datum> Value)
     {
         // Setting what is there already shows nothing again and copies nothing.
-        const ConstPtr<Entry> Held = mEntries.Find(Digest(Key));
+        Ptr<Entry> Held = mEntries.Find(Digest(Key));
 
         if (Held ? Held->Value == Value : Value.GetForm() == Form::None)
         {
             return;
         }
 
-        // Copied first, since the value may stand in this model, which inserting may move or clearing free.
-        Datum      Kept  = Value;
-        Ref<Entry> Found = mEntries.FindOrInsert(Digest(Key));
+        if (Held)
+        {
+            // Reuse the text buffer and read the value before releasing any record it belongs to.
+            Held->Value = Value;
+            Held->Records.Clear();
+        }
+        else
+        {
+            // Inserting can move the entry the value came from.
+            Datum Kept = Value;
+            Held = AddressOf(mEntries.FindOrInsert(Digest(Key)));
+            Held->Value = Move(Kept);
+        }
 
-        Found.Records.Clear();
-        Found.Value = Move(Kept);
-        Found.Stamp = ++mRoot->mRevision;
-        Found.Deep  = Found.Stamp;
-        Spread(Found.Stamp);
+        Held->Stamp = ++mRoot->mRevision;
+        Held->Deep  = Held->Stamp;
+        Spread(Held->Stamp);
     }
 
     // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
@@ -416,6 +409,12 @@ namespace ZyPlugin::UI
 
     ConstPtr<Model::Entry> Model::Seek(Text Key) const
     {
+        // A plain name, as on a record already found, needs no path.
+        if (StrFind(Key, '[') < 0)
+        {
+            return Key.IsEmpty() ? nullptr : mEntries.Find(Digest(Identify(Key)));
+        }
+
         Ref<Path> Where = mRoot->mPath;
         UInt32    Stamp = 0;
         return Path::Parse(Key, Where) ? Reach(Where, Stamp) : nullptr;
@@ -451,15 +450,13 @@ namespace ZyPlugin::UI
             return Found;
         }
 
-        // Each record is found by its key once, so reordering costs no more than a walk.
+        // Indexing backwards leaves the first record of each key in the table.
         Table<UInt64, UInt> Places;
+        Places.Reserve(Records.GetSize());
 
-        for (UInt Index = 0; Index < Records.GetSize(); ++Index)
+        for (UInt Index = Records.GetSize(); Index > 0; --Index)
         {
-            if (!Places.Find(Records[Index]->mKey))
-            {
-                Places.Assign(Records[Index]->mKey, Index);
-            }
+            Places.Assign(Records[Index - 1]->mKey, Index - 1);
         }
 
         Sequence<Unique<Model>> Fresh;

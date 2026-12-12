@@ -69,7 +69,9 @@ namespace ZyPlugin::UI
             {
                 return;
             }
-            Set(Key, Datum(Value));
+            thread_local Datum Buffer;
+            Buffer.ResetText().Append(Value);
+            Set(Key, Buffer);
         }
 
         /// \brief Sets a colour.

@@ -111,8 +111,7 @@ namespace ZyPlugin::UI
             return false;
         }
 
-        Ref<Binding> Found = Target.Obtain<Binding>();
-        Ref<Link>    Entry = Found.Links.Append();
+        Ref<Link> Entry = Target.Obtain<Binding>().Links.Append();
         Entry.Pieces = Move(Pieces);
         Entry.Write  = Move(Write);
         Entry.Read   = Move(Read);
@@ -126,7 +125,7 @@ namespace ZyPlugin::UI
         }
 
         // Shown at once, so a template reads right the moment it is made.
-        Show(Target, Found.Links.GetSize() - 1, true);
+        Show(Target, Entry, true);
         return true;
     }
 
@@ -178,9 +177,9 @@ namespace ZyPlugin::UI
 
     void Binder::Refresh(Ref<Tree> Owner, Bool Force)
     {
-        Sweep(Owner, [Force](Element Target, UInt Index)
+        Sweep(Owner, [Force](Element Target, Ref<Link> Entry)
         {
-            Show(Target, Index, Force);
+            Show(Target, Entry, Force);
         });
     }
 
@@ -189,10 +188,7 @@ namespace ZyPlugin::UI
 
     void Binder::Translate(Ref<Tree> Owner)
     {
-        Sweep(Owner, [](Element Target, UInt Index)
-        {
-            Restate(Target, Index);
-        });
+        Sweep(Owner, &Binder::Restate);
     }
 
     // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
@@ -218,9 +214,9 @@ namespace ZyPlugin::UI
         Sequence<Link> Links = Found->Links;
         Target.Add<Binding>().Links = Move(Links);
 
-        for (UInt Index = 0; Index < CountLinks(Target); ++Index)
+        for (UInt Index = 0; const Ptr<Link> Entry = At(Target, Index); ++Index)
         {
-            Show(Target, Index, true);
+            Show(Target, * Entry, true);
         }
     }
 
@@ -236,9 +232,27 @@ namespace ZyPlugin::UI
             return;
         }
 
-        for (UInt Index = 0; Index < CountLinks(Target); ++Index)
+        for (UInt Index = 0; const Ptr<Link> Current = At(Target, Index); ++Index)
         {
-            Keep(Target, Index, * Data);
+            if (Current->Read.IsEmpty() || !IsWhole(* Current))
+            {
+                continue;
+            }
+
+            // Reading may move the binding or remove it altogether.
+            const Reader Read  = Current->Read;
+            Datum        Value = Read(Target);
+
+            if (const Ptr<Link> Entry = At(Target, Index); Entry && IsWhole(* Entry))
+            {
+                ConstRef<Piece> Hole = Entry->Pieces[0];
+                if (Hole.Negate)
+                {
+                    Value = Datum(!Value.GetBool());
+                }
+                Data->Assign(Hole.Where, Value);
+                Data->Resolve(Hole.Where, Entry->Seen);
+            }
         }
     }
 
@@ -269,17 +283,7 @@ namespace ZyPlugin::UI
 
     void Binder::Locate(Text Scope, Ref<Path> Output)
     {
-        Output.Steps.Clear();
-
-        // A path of one step read in the scope shows which of its steps the scope gave.
-        Piece Probe;
-
-        if (Scope.IsEmpty() || !ParseHole("Probe", Scope, Probe))
-        {
-            return;
-        }
-
-        Output.Steps.Append(ConstSpan(Probe.Where.Steps.GetData(), Probe.Scoped));
+        Path::Split(Scope, Output);
     }
 
     // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
@@ -301,29 +305,30 @@ namespace ZyPlugin::UI
     {
         Ref<Feed> Fed = Supply(Owner);
 
-        // A switched language or a replaced table reads every text again.
-        const UInt32 Spoken = Fed.Tables ? Fed.Tables->GetVersion() : 0;
+        const UInt32 Spoken   = Fed.Tables ? Fed.Tables->GetVersion() : 0;
+        const UInt32 Revision = Fed.Source ? Fed.Source->GetRevision() : 0;
+        const Bool   Language = Fed.Tables != Fed.Heard || Spoken != Fed.Spoken;
+        const Bool   Replaced = Fed.Source != Fed.Watched;
 
-        if (Fed.Tables != Fed.Heard || Spoken != Fed.Spoken)
+        if (!Language && !Replaced && Revision == Fed.Revision)
+        {
+            return;
+        }
+
+        Fed.Watched  = Fed.Source;
+        Fed.Revision = Revision;
+
+        // Translating already shows every value, including those of a new model.
+        if (Language)
         {
             Fed.Heard  = Fed.Tables;
             Fed.Spoken = Spoken;
             Translate(Owner);
         }
-
-        const Ptr<Model> Data     = Fed.Source;
-        const Bool       Replaced = (Data != Fed.Watched);
-
-        if (!Replaced && (!Data || Data->GetRevision() == Fed.Revision))
+        else
         {
-            return;
+            Refresh(Owner, Replaced);
         }
-
-        Fed.Watched  = Data;
-        Fed.Revision = Data ? Data->GetRevision() : 0;
-
-        // A new model may stamp its values as the last one did, so every one is shown anew.
-        Refresh(Owner, Replaced);
     }
 
     // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
@@ -344,15 +349,10 @@ namespace ZyPlugin::UI
     template<typename Callable>
     void Binder::Sweep(Ref<Tree> Owner, AnyRef<Callable> Action)
     {
-        // A sweep begun inside another takes a list of its own.
+        // Taking the storage leaves a nested sweep a list of its own.
         thread_local Sequence<UInt32> Kept;
-        thread_local Bool             Busy = false;
+        Sequence<UInt32> Slots = Move(Kept);
 
-        Sequence<UInt32>      Own;
-        Ref<Sequence<UInt32>> Slots = Busy ? Own : Kept;
-        const Bool            Lent  = !Busy;
-
-        Busy = true;
         Slots.Clear();
 
         Owner.GetFacets<Binding>().ForEach([&Slots](UInt32 Slot, Ref<Binding>)
@@ -364,21 +364,21 @@ namespace ZyPlugin::UI
         {
             const Element Target(Owner, Owner.GetHandle(Slot));
 
-            for (UInt Index = 0; Index < CountLinks(Target); ++Index)
+            for (UInt Index = 0; const Ptr<Link> Entry = At(Target, Index); ++Index)
             {
-                Action(Target, Index);
+                Action(Target, * Entry);
             }
         }
-        Busy = !Lent;
+        Kept = Move(Slots);
     }
 
     // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
     // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
 
-    UInt Binder::CountLinks(Element Target)
+    Ptr<Link> Binder::At(Element Target, UInt Index)
     {
-        const ConstPtr<Binding> Found = Target.Get<Binding>();
-        return Found ? Found->Links.GetSize() : 0;
+        const Ptr<Binding> Found = Target.Get<Binding>();
+        return Found && Index < Found->Links.GetSize() ? AddressOf(Found->Links[Index]) : nullptr;
     }
 
     // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
@@ -386,9 +386,10 @@ namespace ZyPlugin::UI
 
     Bool Binder::Parse(Text Source, Text Scope, Bool Plain, Ref<Sequence<Piece>> Output)
     {
-        Sequence<Piece> Result;
-        Str             Literal;
-        Bool            Found = false;
+        Str  Literal;
+        Bool Found = false;
+
+        Output.Clear();
 
         for (UInt Cursor = 0; Cursor < Source.GetSize();)
         {
@@ -413,28 +414,26 @@ namespace ZyPlugin::UI
                 continue;
             }
 
-            Piece Hole;
+            Flush(Literal, Output);
 
-            if (!ParseHole(Source.Slice(Cursor + 1, static_cast<UInt>(Close) - 1), Scope, Hole))
+            const Text Hole = Source.Slice(Cursor + 1, static_cast<UInt>(Close) - 1);
+
+            if (!ParseHole(Hole, Scope, Output.Append()))
             {
                 LOG_W("The binding '{0}' names a value badly, so it is left unbound", Source);
                 return false;
             }
 
-            Flush(Literal, Result);
-            Result.Append(Move(Hole));
             Found   = true;
             Cursor += static_cast<UInt>(Close) + 1;
         }
-
-        Flush(Literal, Result);
 
         if (!Found && !Plain)
         {
             return false;
         }
 
-        Output = Move(Result);
+        Flush(Literal, Output);
         return true;
     }
 
@@ -477,34 +476,22 @@ namespace ZyPlugin::UI
     // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
     // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
 
-    void Binder::Restate(Element Target, UInt Index)
+    void Binder::Restate(Element Target, Ref<Link> Entry)
     {
-        Ref<Link> Entry = Target.Get<Binding>()->Links[Index];
-
         // A value may hold a lexicon key itself, which only showing it again translates.
-        if (Entry.Phrase.IsEmpty())
+        if (!Entry.Phrase.IsEmpty())
         {
-            Show(Target, Index, true);
-            return;
-        }
+            Speak(Lookup(Target, Entry.Phrase), Entry.Scope, Entry.Pieces);
 
-        // Read where it was made, then moved to the record its row shows now.
-        Sequence<Piece> Pieces;
-        Speak(Lookup(Target, Entry.Phrase), Entry.Scope, Pieces);
-
-        Path Made;
-        Locate(Entry.Scope, Made);
-
-        for (Ref<Piece> Part : Pieces)
-        {
-            if (!Made.Steps.IsEmpty() && Part.Scoped == Made.Steps.GetSize())
+            // Read where it was made, then moved to the record its row shows now.
+            Path Made;
+            Locate(Entry.Scope, Made);
+            for (Ref<Piece> Part : Entry.Pieces)
             {
                 Repoint(Part, Made, Entry.Within);
             }
         }
-
-        Entry.Pieces = Move(Pieces);
-        Show(Target, Index, true);
+        Show(Target, Entry, true);
     }
 
     // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
@@ -537,24 +524,20 @@ namespace ZyPlugin::UI
         }
 
         // A leading slash reads from the root, whatever the scope.
-        const Bool Slashed = !Inside.IsEmpty() && Inside[0] == '/';
-        const Bool Rooted  = Slashed || Scope.IsEmpty();
-        const Text Named   = Slashed ? Inside.Slice(1) : Inside;
-        const Str  Full    = Rooted ? Str(Named) : Str::Join(Scope, '.', Named);
-
         Output.Hole = true;
 
-        if (!Path::Parse(Full, Output.Where))
+        if (!Inside.IsEmpty() && Inside[0] == '/')
         {
-            return false;
+            return Path::Parse(Inside.Slice(1), Output.Where);
+        }
+        if (Scope.IsEmpty())
+        {
+            return Path::Parse(Inside, Output.Where);
         }
 
-        // The steps the scope gave are the ones beyond what the path names alone.
-        if (Path Own; !Rooted && Path::Parse(Inside, Own) && Own.Steps.GetSize() < Output.Where.Steps.GetSize())
-        {
-            Output.Scoped = static_cast<UInt32>(Output.Where.Steps.GetSize() - Own.Steps.GetSize());
-        }
-        return true;
+        // In a valid path each opening bracket contributes exactly one record step.
+        Output.Scoped = static_cast<UInt32>(StrCount(Scope, '['));
+        return Path::Parse(Str::Join(Scope, '.', Inside), Output.Where);
     }
 
     // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
@@ -568,51 +551,15 @@ namespace ZyPlugin::UI
     // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
     // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
 
-    UInt32 Binder::Stamp(ConstPtr<Model> Data, ConstRef<Link> Entry)
-    {
-        UInt32 Newest = 0;
-
-        for (UInt Index = 0; Data && Index < Entry.Pieces.GetSize(); ++Index)
-        {
-            UInt32 Found = 0;
-
-            if (Entry.Pieces[Index].Hole)
-            {
-                Data->Resolve(Entry.Pieces[Index].Where, Found);
-                Newest = Max(Newest, Found);
-            }
-        }
-        return Newest;
-    }
-
-    // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
-    // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
-
-    Datum Binder::Evaluate(ConstPtr<Model> Data, ConstRef<Link> Entry)
+    void Binder::Format(ConstPtr<Model> Data, ConstRef<Link> Entry, Ref<Str> Output)
     {
         UInt32 Ignored = 0;
-
-        if (IsWhole(Entry))
-        {
-            ConstRef<Piece>       Hole  = Entry.Pieces[0];
-            const ConstPtr<Datum> Found = Data ? Data->Resolve(Hole.Where, Ignored) : nullptr;
-            const Datum           Value = Found ? * Found : Datum();
-            return Hole.Negate ? Datum(!Value.GetBool()) : Value;
-        }
-
-        const UInt Room = Accumulate(Entry.Pieces.GetData(), Entry.Pieces.GetSize(), UInt(0), [](ConstRef<Piece> Part)
-        {
-            return Part.Hole ? kRoom : Part.Literal.GetSize();
-        });
-
-        Str Result;
-        Result.Reserve(Room);
 
         for (ConstRef<Piece> Part : Entry.Pieces)
         {
             if (!Part.Hole)
             {
-                Result.Append(Part.Literal);
+                Output.Append(Part.Literal);
                 continue;
             }
 
@@ -620,24 +567,34 @@ namespace ZyPlugin::UI
 
             if (Part.Negate)
             {
-                Datum(!(Found && Found->GetBool())).Print(Result);
+                Datum(!(Found && Found->GetBool())).Print(Output);
             }
             else if (Found)
             {
-                Found->Print(Result, Part.Decimals);
+                Found->Print(Output, Part.Decimals);
             }
         }
-        return Datum(Move(Result));
     }
 
     // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
     // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
 
-    void Binder::Show(Element Target, UInt Index, Bool Force)
+    void Binder::Show(Element Target, Ref<Link> Entry, Bool Force)
     {
         const ConstPtr<Model> Data   = GetModel(Target.GetTree());
-        Ref<Link>             Entry  = Target.Get<Binding>()->Links[Index];
-        const UInt32          Newest = Stamp(Data, Entry);
+        ConstPtr<Datum>       Found  = nullptr;
+        UInt32                Newest = 0;
+
+        // A whole value needs only the lookup that gave its stamp.
+        for (UInt Index = 0; Data && Index < Entry.Pieces.GetSize(); ++Index)
+        {
+            if (ConstRef<Piece> Part = Entry.Pieces[Index]; Part.Hole)
+            {
+                UInt32 Stamp = 0;
+                Found  = Data->Resolve(Part.Where, Stamp);
+                Newest = Max(Newest, Stamp);
+            }
+        }
 
         if (!Force && Newest == Entry.Seen)
         {
@@ -646,43 +603,48 @@ namespace ZyPlugin::UI
 
         Entry.Seen = Newest;
 
-        // Copied, since the writer may add a facet and move the binding.
-        const Writer Write = Entry.Write;
-        Datum        Value = Evaluate(Data, Entry);
-
-        // Only a whole value held as `@Key` is read through the lexicon, and `@@` drops an at sign.
-        if (const Text Words = Value.GetText(); IsWhole(Entry) && IsLocalized(Words))
-        {
-            Value = Datum(Words[1] == '@' ? Words.Slice(1) : Lookup(Target, Words.Slice(1)));
-        }
-
-        if (!Write.IsEmpty())
-        {
-            Write(Target, Value);
-        }
-    }
-
-    // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
-    // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
-
-    void Binder::Keep(Element Target, UInt Index, Ref<Model> Data)
-    {
-        ConstRef<Link> Current = Target.Get<Binding>()->Links[Index];
-
-        if (Current.Read.IsEmpty() || !IsWhole(Current))
+        if (Entry.Write.IsEmpty())
         {
             return;
         }
 
-        // Found again after the reader runs, since reading may add a facet and move the binding.
-        const Reader Read  = Current.Read;
-        const Datum  Value = Read(Target);
-        Ref<Link>    Entry = Target.Get<Binding>()->Links[Index];
+        // Copied, since the writer may add a facet and move the binding.
+        const Writer Write = Entry.Write;
+        const Bool   Whole = IsWhole(Entry);
 
-        Data.Assign(Entry.Pieces[0].Where, Entry.Pieces[0].Negate ? Datum(!Value.GetBool()) : Value);
+        if (Whole && Entry.Pieces[0].Negate)
+        {
+            Write(Target, Datum(!(Found && Found->GetBool())));
+        }
+        else if (Whole && (!Found || Found->GetForm() != Form::Text))
+        {
+            Write(Target, Found ? * Found : Datum());
+        }
+        else
+        {
+            // Keep the text alive across a writer that may change the model or refresh another binding.
+            thread_local Datum Buffer;
+            Datum    Shown  = Move(Buffer);
+            Ref<Str> Output = Shown.ResetText();
 
-        // Marked seen, so the next refresh passes it over.
-        Entry.Seen = Stamp(AddressOf(Data), Entry);
+            if (Whole)
+            {
+                Text Words = Found->GetText();
+
+                if (IsLocalized(Words))
+                {
+                    Words = Words[1] == '@' ? Words.Slice(1) : Lookup(Target, Words.Slice(1));
+                }
+                Output.Append(Words);
+            }
+            else
+            {
+                Format(Data, Entry, Output);
+            }
+
+            Write(Target, Shown);
+            Buffer = Move(Shown);
+        }
     }
 
     // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
@@ -700,22 +662,21 @@ namespace ZyPlugin::UI
         }
 
         // Found again each time, since showing a value may add a facet and move the binding.
-        for (UInt Index = 0; Index < CountLinks(Target); ++Index)
+        for (UInt Index = 0; const Ptr<Link> Entry = At(Target, Index); ++Index)
         {
-            Bool      Moved = false;
-            Ref<Link> Entry = Target.Get<Binding>()->Links[Index];
+            Bool Moved = false;
 
-            for (Ref<Piece> Part : Entry.Pieces)
+            for (Ref<Piece> Part : Entry->Pieces)
             {
                 Moved = Repoint(Part, From, To) || Moved;
             }
 
             // A lexicon text read again later reads from the row's record by then.
-            Reroute(Entry.Within, Entry.Within.Steps.GetSize(), From, To);
+            Reroute(Entry->Within, Entry->Within.Steps.GetSize(), From, To);
 
             if (Moved)
             {
-                Show(Target, Index, true);
+                Show(Target, * Entry, true);
             }
         }
     }
@@ -813,8 +774,7 @@ namespace ZyPlugin::UI
     {
         if (!Literal.IsEmpty())
         {
-            Output.Append().Literal = Literal;
-            Literal.Clear();
+            Output.Append().Literal = Move(Literal);
         }
     }
 }

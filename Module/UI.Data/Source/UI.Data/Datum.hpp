@@ -149,6 +149,18 @@ namespace ZyPlugin::UI
             return mWords;
         }
 
+        /// \brief Starts a new text value, reusing the storage of the last one.
+        ///
+        /// \return The empty string to write into.
+        ZY_INLINE Ref<Str> ResetText()
+        {
+            mForm   = Form::Text;
+            mNumber = 0.0;
+            mTint   = Color::Transparent();
+            mWords.Clear();
+            return mWords;
+        }
+
         /// \brief Writes the value as text.
         ///
         /// \param Decimals The digits a number keeps after the point, or below nought for up to four.

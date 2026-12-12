@@ -224,9 +224,6 @@ namespace ZyPlugin::UI
             Bool         Declared = false;
         };
 
-        /// The room a value written into a text is given up front, in bytes, enough for any number.
-        static constexpr UInt kRoom = 24;
-
         /// \brief Gets the readers of the records facets keep, made the first time they are asked for.
         ///
         /// \return The readers, by the index of the kind of facet they read.
@@ -272,7 +269,13 @@ namespace ZyPlugin::UI
                 Setter(Target, Value.GetText());
                 return;
             }
-            Setter(Target, Value.Print());
+            // A setter can refresh another binding before it returns.
+            thread_local Str Buffer;
+            Str Shown = Move(Buffer);
+            Shown.Clear();
+            Value.Print(Shown);
+            Setter(Target, Shown);
+            Buffer = Move(Shown);
         }
 
         /// \brief Turns a state of an element on or off by a value read as a flag.
@@ -325,18 +328,19 @@ namespace ZyPlugin::UI
             return Datum(Target.HasState(Bit()));
         }
 
-        /// \brief Calls an action on every binding of a tree, by element and index.
+        /// \brief Calls an action on every binding of a tree.
         ///
         /// \param Owner  The tree whose bindings are walked.
-        /// \param Action The code called with each bound element and the index of each of its bindings.
+        /// \param Action The code called with each bound element and each of its bindings.
         template<typename Callable>
         static void Sweep(Ref<Tree> Owner, AnyRef<Callable> Action);
 
-        /// \brief Gets the count of bindings an element holds, found again each time it is asked.
+        /// \brief Finds a binding again after a reader or writer may have moved its store.
         ///
-        /// \param Target The element whose bindings are counted.
-        /// \return The count, nought when the element is dead or holds none.
-        static UInt CountLinks(Element Target);
+        /// \param Target The element holding the binding.
+        /// \param Index  The index of the binding.
+        /// \return The binding, or `nullptr` when the element is dead or holds none at that index.
+        static Ptr<Link> At(Element Target, UInt Index);
 
         /// \brief Reads the text of a binding into its pieces.
         ///
@@ -371,8 +375,8 @@ namespace ZyPlugin::UI
         /// \brief Reads a binding written `@Key` again from the lexicon and shows it, any other shown again as it is.
         ///
         /// \param Target The element holding the binding.
-        /// \param Index  The index of the binding, which a field written out in place leaves alone.
-        static void Restate(Element Target, UInt Index);
+        /// \param Entry  The binding whose text is read again.
+        static void Restate(Element Target, Ref<Link> Entry);
 
         /// \brief Reads what one pair of braces holds, an optional `!`, a path and an optional `:` and digits.
         ///
@@ -388,33 +392,19 @@ namespace ZyPlugin::UI
         /// \return `true` if it does, `false` otherwise.
         static Bool IsWhole(ConstRef<Link> Entry);
 
-        /// \brief Gets the newest stamp of the values a binding names.
+        /// \brief Writes the text of a binding with each value in place.
         ///
-        /// \param Data  The model, or `nullptr` for none.
-        /// \param Entry The binding whose values are looked up.
-        /// \return The stamp, nought when none of them was ever set.
-        static UInt32 Stamp(ConstPtr<Model> Data, ConstRef<Link> Entry);
-
-        /// \brief Works out the value a binding shows, the value it names alone or its text with every value in place.
-        ///
-        /// \param Data  The model, or `nullptr` for none, every value then reading as none.
-        /// \param Entry The binding worked out.
-        /// \return The value the binding's writer is handed.
-        static Datum Evaluate(ConstPtr<Model> Data, ConstRef<Link> Entry);
+        /// \param Data   The model, or `nullptr` for none.
+        /// \param Entry  The binding whose pieces are written in order.
+        /// \param Output Receives the text shown by the binding.
+        static void Format(ConstPtr<Model> Data, ConstRef<Link> Entry, Ref<Str> Output);
 
         /// \brief Shows one binding of an element when a value it names changed since it was last shown.
         ///
         /// \param Target The element holding the binding.
-        /// \param Index  The index of the binding.
+        /// \param Entry  The binding whose values are checked.
         /// \param Force  `true` to show it whatever its stamp, `false` to show it only when changed.
-        static void Show(Element Target, UInt Index, Bool Force);
-
-        /// \brief Writes back one binding of an element to the model, when it goes both ways.
-        ///
-        /// \param Target The element holding the binding.
-        /// \param Index  The index of the binding.
-        /// \param Data   The model written to.
-        static void Keep(Element Target, UInt Index, Ref<Model> Data);
+        static void Show(Element Target, Ref<Link> Entry, Bool Force);
 
         /// \brief Points the bindings of one element that read from a record at another record.
         ///

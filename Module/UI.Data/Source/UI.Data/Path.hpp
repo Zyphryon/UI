@@ -23,7 +23,7 @@ namespace ZyPlugin::UI
     /// \brief Represents where a value stands in a model, read once from text such as `Party[2].Name`.
     struct Path final
     {
-        /// The steps, the last one naming the value.
+        /// The records in order, followed by the value for a complete path.
         Sequence<Step> Steps;
 
         /// \brief Checks whether two paths take the same steps.
@@ -43,13 +43,11 @@ namespace ZyPlugin::UI
         /// \return `true` if the text is a path, `false` otherwise.
         static Bool Parse(Text Source, Ref<Path> Output);
 
-    private:
-
-        /// \brief Reads a whole number of nought or more written as text.
+        /// \brief Reads the records a path passes through, leaving the value's name as text.
         ///
-        /// \param Source The text between the brackets of a step.
-        /// \param Output Receives the number.
-        /// \return `true` if the whole of the text is digits, ten at most, `false` otherwise.
-        static Bool ParseIndex(Text Source, Ref<UInt32> Output);
+        /// \param Source The path of a record or a value, as `Party[2]` or `Party[2].Name`.
+        /// \param Output Receives the record steps, cleared for an invalid path.
+        /// \return The name after the records, empty for a record alone or an invalid path.
+        static Text Split(Text Source, Ref<Path> Output);
     };
 }

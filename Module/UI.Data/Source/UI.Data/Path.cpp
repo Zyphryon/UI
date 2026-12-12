@@ -24,44 +24,11 @@ namespace ZyPlugin::UI
 
     Bool Path::Parse(Text Source, Ref<Path> Output)
     {
-        // Written into the path given, which keeps its room.
-        Output.Steps.Clear();
-
-        for (UInt Start = 0;;)
+        if (const Text Name = Split(Source, Output); !Name.IsEmpty())
         {
-            const SInt Open = StrFind(Source.Slice(Start), '[');
-
-            // Past the last bracket, the rest is the value's name, dots and all.
-            if (Open < 0)
-            {
-                if (const Text Name = Source.Slice(Start); !Name.IsEmpty())
-                {
-                    Output.Steps.Append(Identify(Name), Step::kLeaf);
-                    return true;
-                }
-                break;
-            }
-
-            const UInt Bracket = Start + static_cast<UInt>(Open);
-            const SInt Close   = StrFind(Source.Slice(Bracket), ']');
-            UInt32     Index   = 0;
-
-            if (Open == 0 || Close < 0 || !ParseIndex(Source.Slice(Bracket + 1, static_cast<UInt>(Close) - 1), Index))
-            {
-                break;
-            }
-
-            Output.Steps.Append(Identify(Source.Slice(Start, static_cast<UInt>(Open))), Index);
-
-            // A record is never a value, so a dot and a value's name must follow.
-            Start = Bracket + static_cast<UInt>(Close) + 1;
-
-            if (!StrConsume(Source, Start, '.'))
-            {
-                break;
-            }
+            Output.Steps.Append(Identify(Name), Step::kLeaf);
+            return true;
         }
-
         Output.Steps.Clear();
         return false;
     }
@@ -69,10 +36,39 @@ namespace ZyPlugin::UI
     // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
     // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
 
-    Bool Path::ParseIndex(Text Source, Ref<UInt32> Output)
+    Text Path::Split(Text Source, Ref<Path> Output)
     {
-        UInt Cursor = 0;
-        Output = StrExtractNumber<10, UInt32>(Source, Cursor);
-        return Cursor > 0 && Cursor == Source.GetSize();
+        Output.Steps.Clear();
+
+        for (;;)
+        {
+            const SInt Open = StrFind(Source, '[');
+
+            // Past the last bracket, the rest is the value's name, dots and all.
+            if (Open < 0)
+            {
+                return Source;
+            }
+
+            const UInt   Start  = static_cast<UInt>(Open) + 1;
+            UInt         Cursor = Start;
+            const UInt32 Index  = StrExtractNumber<10, UInt32>(Source, Cursor);
+
+            if (Open == 0 || Cursor == Start || !StrConsume(Source, Cursor, ']'))
+            {
+                break;
+            }
+
+            Output.Steps.Append(Identify(Source.Slice(0, static_cast<UInt>(Open))), Index);
+
+            if (Cursor < Source.GetSize() && !StrConsume(Source, Cursor, '.'))
+            {
+                break;
+            }
+            Source = Source.Slice(Cursor);
+        }
+
+        Output.Steps.Clear();
+        return Text();
     }
 }
