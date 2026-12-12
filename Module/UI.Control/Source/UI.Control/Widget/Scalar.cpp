@@ -243,7 +243,7 @@ namespace ZyPlugin::UI
         const Text               Content = Textbox::GetText(Element(Owner, Data->Field));
 
         // The text the typing started from stands for the value held then, so escape puts back exactly what was there.
-        Str Start;
+        Str32 Start;
         Start.AppendReal(Data->Before, Data->Decimals);
 
         Real64 Value = Data->Before;
@@ -281,7 +281,7 @@ namespace ZyPlugin::UI
         // Text typed and not yet committed stays, and the value shows once the typing ends.
         if (!Field.Get<Entry>()->Editing)
         {
-            Str Shown;
+            Str32 Shown;
             Shown.AppendReal(Data->Value, Data->Decimals);
             Textbox::SetText(Field, Shown);
         }

@@ -213,7 +213,7 @@ namespace ZyPlugin::UI
 
     void Spinner::Show(Element Target)
     {
-        Str Shown;
+        Str32 Shown;
         Shown.AppendReal(Target.Get<Level>()->Value, Min(Target.Get<Stepper>()->Decimals, kMaxDecimals));
         Label::SetText(Target.GetFirst().GetNext(), Shown);
     }

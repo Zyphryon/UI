@@ -524,7 +524,7 @@ namespace ZyPlugin::UI
         case ZyInput::Key::End:
         {
             const Bool Back = (Key == ZyInput::Key::Home);
-            Block      Shape;
+            thread_local Block Shape;
 
             // The ends of the line the caret stands on, or of the whole text with control held or on one line.
             if (Data->Multiline && !Words && Survey(Owner, Target, Shape))
@@ -540,27 +540,14 @@ namespace ZyPlugin::UI
         }
         case ZyInput::Key::Up:
         case ZyInput::Key::Down:
-            if (!Data->Multiline)
-            {
-                return false;
-            }
-            Step(Owner, Target, Key == ZyInput::Key::Up ? -1 : 1, Shift);
-            return true;
         case ZyInput::Key::PageUp:
         case ZyInput::Key::PageDown:
-        {
             if (!Data->Multiline)
             {
                 return false;
             }
-
-            Block        Shape;
-            const Real32 View  = Target.Get<Scroll>()->View.GetY();
-            const Bool   Ruled = Survey(Owner, Target, Shape) && Shape.Leading > 0.0f;
-            const SInt32 Lines = Ruled ? Max(static_cast<SInt32>(View / Shape.Leading), 1) : 1;
-            Step(Owner, Target, Key == ZyInput::Key::PageUp ? -Lines : Lines, Shift);
+            Step(Owner, Target, Key, Shift);
             return true;
-        }
         case ZyInput::Key::Enter:
             if (!Data->Multiline)
             {
@@ -826,20 +813,24 @@ namespace ZyPlugin::UI
     // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
     // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
 
-    void Textbox::Step(Ref<Interface> Owner, Element Target, SInt32 Lines, Bool Extend)
+    void Textbox::Step(Ref<Interface> Owner, Element Target, ZyInput::Key Key, Bool Extend)
     {
         const Ptr<Entry> Data    = Target.Get<Entry>();
         const Text       Content = GetShown(Target);
-        Block            Shape;
+        thread_local Block Shape;
 
         if (!Survey(Owner, Target, Shape))
         {
             return;
         }
 
+        const Bool   Up    = Key == ZyInput::Key::Up || Key == ZyInput::Key::PageUp;
+        const Bool   Page  = Key == ZyInput::Key::PageUp || Key == ZyInput::Key::PageDown;
+        const Real32 View  = Page ? Target.Get<Scroll>()->View.GetY() : 0.0f;
+        const SInt32 Lines = Shape.Leading > 0.0f ? Max(static_cast<SInt32>(View / Shape.Leading), 1) : 1;
         const UInt   Caret = GetCaret(Target);
         const UInt32 Line  = Ruler::GetLine(Shape, Caret);
-        const SInt64 Aim   = static_cast<SInt64>(Line) + Lines;
+        const SInt64 Aim   = static_cast<SInt64>(Line) + (Up ? -Lines : Lines);
         const UInt32 Count = static_cast<UInt32>(Shape.Starts.GetSize());
 
         // The caret keeps aiming at how far along its line it first stood, so a short line passed over loses nothing.
@@ -911,7 +902,7 @@ namespace ZyPlugin::UI
 
     UInt Textbox::Locate(Ref<Interface> Owner, Element Target, Vector2 Point)
     {
-        Block Shape;
+        thread_local Block Shape;
         return Survey(Owner, Target, Shape) ? Ruler::Find(Shape, GetShown(Target), Point) : GetCaret(Target);
     }
 

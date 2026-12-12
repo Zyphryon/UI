@@ -237,9 +237,9 @@ namespace ZyPlugin::UI
         ///
         /// \param Owner  The interface it stands in.
         /// \param Target The text field whose caret moves.
-        /// \param Lines  The count of lines, negative to move up.
+        /// \param Key    The arrow or page key that moves the caret.
         /// \param Extend `true` to select from where the selection started, `false` to select nothing.
-        static void Step(Ref<Interface> Owner, Element Target, SInt32 Lines, Bool Extend);
+        static void Step(Ref<Interface> Owner, Element Target, ZyInput::Key Key, Bool Extend);
 
         /// \brief Reads where the text of a text field stands on screen, broken into the lines it shows.
         ///
