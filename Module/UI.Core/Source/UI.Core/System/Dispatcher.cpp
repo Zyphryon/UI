@@ -65,19 +65,25 @@ namespace ZyPlugin::UI
                 continue;
             }
 
-            // Copied, since a handler may add a control and move the store under this one.
-            const Handler           Behaviour = Found->Behaviour;
-            const Sequence<Handler> Observers = Found->Observers;
-            const UInt64            Action    = Found->Action;
+            // A handler may move the control store or dispatch another event. Each dispatch owns a range.
+            const Handler Behaviour = Found->Behaviour;
+            const UInt64  Action    = Found->Action;
+            const UInt    First     = mObservers.GetSize();
+            mObservers.Append(Found->Observers);
 
             Stopped = !Behaviour.IsEmpty() && Behaviour(mOwner, Message, Current);
 
-            for (UInt Index = 0; !Stopped && Index < Observers.GetSize(); ++Index)
+            for (UInt Index = First; !Stopped && Index < mObservers.GetSize(); ++Index)
             {
-                Stopped = Observers[Index](mOwner, Message, Current);
+                Handler Observer = Move(mObservers[Index]);
+                Stopped = Observer(mOwner, Message, Current);
+            }
+            if (mObservers.GetSize() > First)
+            {
+                mObservers.Remove(First, mObservers.GetSize() - First);
             }
 
-            if (const ConstPtr<Handler> Bound = Action ? mActions.Find(Digest(Action)) : nullptr; !Stopped && Bound)
+            if (const ConstPtr<Handler> Bound = !Stopped && Action ? mActions.Find(Digest(Action)) : nullptr)
             {
                 Stopped = Handler(* Bound)(mOwner, Message, Current);
             }

@@ -156,5 +156,6 @@ namespace ZyPlugin::UI
         Handle                                  mBackdrop;
         Handle                                  mModal;
         Sequence<Handler>                       mListeners;
+        Sequence<Handler>                       mObservers;
     };
 }

@@ -148,7 +148,7 @@ namespace ZyPlugin::UI
         /// \param Modifiers The modifier keys of shift, control and alt held with it.
         /// \param Repeat    `true` when the key repeats as it is held, `false` when it went down.
         /// \return `true` if it does, `false` otherwise.
-        Bool Answers(ConstRef<Shortcut> Entry,
+        Bool Matches(ConstRef<Shortcut> Entry,
                      Handle             Owner,
                      ZyInput::Key       Key,
                      ZyInput::Modifier  Modifiers,
@@ -171,16 +171,13 @@ namespace ZyPlugin::UI
         /// \return `true` if the key moved, clicked, closed or scrolled anything, `false` otherwise.
         Bool Steer(ZyInput::Key Key, ZyInput::Modifier Modifiers, Handle Target);
 
-        /// \brief Finds the root of the pane the keyboard moves within.
-        ///
-        /// \return The root, or one naming nothing when no pane holds such a control.
-        Handle Arena();
+        /// \brief Gathers the controls of the pane the keyboard moves within, starting in front when none holds it.
+        void Gather();
 
         /// \brief Gathers the innermost controls of a pane the keyboard stops at, in layout order.
         ///
-        /// \param Root   The root of the pane, which is never one of them.
-        /// \param Output Receives the controls, added to those it held.
-        void Gather(Handle Root, Ref<Sequence<Handle>> Output) const;
+        /// \param Target The pane to walk, whose root is never a stop.
+        void Gather(ConstRef<Pane> Target);
 
         /// \brief Moves the keyboard to the next or the previous control of the pane it moves within.
         ///
@@ -257,5 +254,6 @@ namespace ZyPlugin::UI
         Handle             mFocused;
         Handle             mRevealed;
         Sequence<Shortcut> mShortcuts;
+        Sequence<Handle>   mStops;
     };
 }

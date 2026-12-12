@@ -185,8 +185,8 @@ namespace ZyPlugin::UI
 
     Bool Focus::IsTyping() const
     {
-        const ConstPtr<Control> Found = mDispatcher.IsUsable(mFocused) ? mTree.Get<Control>(mFocused) : nullptr;
-        return Found && Found->Typing;
+        const ConstPtr<Control> Found = mTree.Get<Control>(mFocused);
+        return Found && Found->Typing && mDispatcher.IsUsable(mFocused);
     }
 
     // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
@@ -218,7 +218,7 @@ namespace ZyPlugin::UI
         {
             mShortcuts.RemoveSomeIf(Chord);
         }
-        else if (const Ptr<Keymap> Found = mTree.IsAlive(Owner) ? mTree.Get<Keymap>(Owner) : nullptr)
+        else if (const Ptr<Keymap> Found = mTree.Get<Keymap>(Owner))
         {
             Found->Entries.RemoveSomeIf(Chord);
         }
@@ -260,28 +260,29 @@ namespace ZyPlugin::UI
         // A shortcut kept for where the pointer or the keyboard is goes before one that runs anywhere.
         for (UInt32 Pass = 0; Pass < 2; ++Pass)
         {
+            const Bool Placed = (Pass == 0);
+
             for (const Handle Owner : Owners)
             {
-                const Bool Placed = (Pass == 0);
+                ConstPtr<Keymap> Found = mTree.Get<Keymap>(Owner);
 
-                // Found again for every entry, since the code of the last may have moved the store or the element.
-                for (UInt Index = 0; ; ++Index)
+                for (UInt Index = 0; Found && Index < Found->Entries.GetSize(); ++Index)
                 {
-                    const ConstPtr<Keymap> Found = mTree.Get<Keymap>(Owner);
+                    ConstRef<Shortcut> Entry = Found->Entries[Index];
+                    const Bool         Local = Entry.Where != Shortcut::Scope::Anywhere;
 
-                    if (!Found || Index >= Found->Entries.GetSize())
+                    if (Local != Placed || !Matches(Entry, Owner, Key, Chord, Repeat))
                     {
-                        break;
+                        continue;
                     }
 
-                    ConstRef<Shortcut> Entry = Found->Entries[Index];
-
-                    const Bool Stands = (Entry.Where != Shortcut::Scope::Anywhere) == Placed;
-
-                    if (Stands && Answers(Entry, Owner, Key, Chord, Repeat) && Perform(Entry, Owner, Key, Modifiers))
+                    if (Perform(Entry, Owner, Key, Modifiers))
                     {
                         return true;
                     }
+
+                    // Only running a shortcut can move its element or the store under it.
+                    Found = mTree.Get<Keymap>(Owner);
                 }
             }
         }
@@ -291,7 +292,7 @@ namespace ZyPlugin::UI
         {
             ConstRef<Shortcut> Entry = mShortcuts[Index];
 
-            if (Answers(Entry, Handle(), Key, Chord, Repeat) && Perform(Entry, Handle(), Key, Modifiers))
+            if (Matches(Entry, Handle(), Key, Chord, Repeat) && Perform(Entry, Handle(), Key, Modifiers))
             {
                 return true;
             }
@@ -302,16 +303,14 @@ namespace ZyPlugin::UI
     // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
     // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
 
-    Bool Focus::Answers(ConstRef<Shortcut> Entry,
+    Bool Focus::Matches(ConstRef<Shortcut> Entry,
                         Handle             Owner,
                         ZyInput::Key       Key,
                         ZyInput::Modifier  Modifiers,
                         Bool               Repeat) const
     {
-        const Bool Differs  = Entry.Key != Key || Entry.Modifiers != Modifiers;
-        const Bool Declined = (Repeat && !Entry.Repeat) || (!Entry.Typing && IsTyping());
-
-        if (Differs || Declined)
+        if (Entry.Key != Key || Entry.Modifiers != Modifiers || (Repeat && !Entry.Repeat) ||
+            (!Entry.Typing && IsTyping()))
         {
             return false;
         }
@@ -455,71 +454,51 @@ namespace ZyPlugin::UI
     // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
     // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
 
-    Handle Focus::Arena()
+    void Focus::Gather()
     {
-        if (const Handle Modal = mDispatcher.GetModal(); Modal.IsValid())
+        mStops.Clear();
+        Handle Home = mDispatcher.GetModal();
+
+        if (!Home.IsValid() && mDispatcher.IsUsable(mFocused))
         {
-            return Modal;
+            Home = mTree.GetRoot(mFocused);
         }
 
-        if (mDispatcher.IsUsable(mFocused))
-        {
-            return mTree.GetRoot(mFocused);
-        }
-
-        // With nothing holding the keyboard, the pane in front that holds anything to take it is the one moved in.
-        const ConstSpan  Order = mTree.GetOrder();
-        Sequence<Handle> Found;
+        // With nothing holding the keyboard, the first pane with a control to take it wins.
+        const ConstSpan Order = mTree.GetOrder();
 
         for (UInt Index = Order.GetSize(); Index-- > 0;)
         {
-            ConstRef<Pane> Target = mTree.GetPane(Order[Index]);
-            const Handle   Root   = mTree.GetHandle(Target.Slots[0]);
+            ConstRef<Pane> Target  = mTree.GetPane(Order[Index]);
+            const Handle   Root    = mTree.GetHandle(Target.Slots[0]);
+            const Bool     Overlay = Target.Band.Has(Layer::Trait::Overlay) || Root == mDispatcher.GetBackdrop();
 
-            if (Target.Band.Has(Layer::Trait::Overlay) || Root == mDispatcher.GetBackdrop() || Target.IsHidden(0))
+            if (Home.IsValid() ? Root != Home : Overlay)
             {
                 continue;
             }
 
-            Gather(Root, Found);
+            Gather(Target);
 
-            if (!Found.IsEmpty())
+            if (Home.IsValid() || !mStops.IsEmpty())
             {
-                return Root;
+                break;
             }
         }
-        return Handle();
     }
 
     // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
     // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
 
-    void Focus::Gather(Handle Root, Ref<Sequence<Handle>> Output) const
+    void Focus::Gather(ConstRef<Pane> Target)
     {
-        if (!mTree.IsAlive(Root))
+        // The root and its opener are shared by every control, so only the rows below need checking in the walk.
+        if (!mDispatcher.IsUsable(mTree.GetHandle(Target.Slots[0])))
         {
             return;
         }
 
-        // The pane is found by its root, since a handle names a slot and not the pane holding it.
-        ConstPtr<Pane> Found = nullptr;
-
-        for (const UInt16 Index : mTree.GetOrder())
-        {
-            if (mTree.GetHandle(mTree.GetPane(Index).Slots[0]) == Root)
-            {
-                Found = AddressOf(mTree.GetPane(Index));
-            }
-        }
-
-        if (!Found)
-        {
-            return;
-        }
-
-        // Preorder is the order the layout places them in, every flow running left to right and top to bottom.
-        ConstRef<Pane>   Target = * Found;
-        Sequence<UInt32> Rows;
+        UInt32 End = 0;
 
         for (UInt32 Row = 1; Row < Target.GetSize(); ++Row)
         {
@@ -531,18 +510,13 @@ namespace ZyPlugin::UI
 
             if (const ConstPtr<Control> Gate = mTree.Peek<Control>(Target.Slots[Row]); Gate && Gate->Focusable)
             {
-                Rows.Append(Row);
-            }
-        }
-
-        for (UInt Index = 0; Index < Rows.GetSize(); ++Index)
-        {
-            const UInt32 Row      = Rows[Index];
-            const Bool   Shelters = Index + 1 < Rows.GetSize() && Rows[Index + 1] < Row + Target.Spans[Row];
-
-            if (const Handle Element = mTree.GetHandle(Target.Slots[Row]); !Shelters && mDispatcher.IsUsable(Element))
-            {
-                Output.Append(Element);
+                // In layout order a control inside the last one takes its place as the innermost stop.
+                if (Row < End)
+                {
+                    mStops.RemoveLast();
+                }
+                mStops.Append(mTree.GetHandle(Target.Slots[Row]));
+                End = Row + Target.Spans[Row];
             }
         }
     }
@@ -552,24 +526,24 @@ namespace ZyPlugin::UI
 
     Bool Focus::Cycle(Bool Forward)
     {
-        Sequence<Handle> Found;
-        Gather(Arena(), Found);
+        Gather();
 
-        if (Found.IsEmpty())
+        if (mStops.IsEmpty())
         {
             return false;
         }
 
-        const SInt Count    = static_cast<SInt>(Found.GetSize());
-        const SInt Position = Found.Find(mFocused);
+        const SInt Count    = static_cast<SInt>(mStops.GetSize());
+        const SInt Position = mStops.Find(mFocused);
         const SInt Step     = Forward ? 1 : -1;
 
         // A keyboard standing outside the pane enters it at its first control, or its last going backward.
-        const SInt Entry    = Forward ? 0 : Count - 1;
-        const UInt Next     = static_cast<UInt>(Position < 0 ? Entry : Wrap(Position + Step, Count));
+        const SInt   Entry  = Forward ? 0 : Count - 1;
+        const UInt   Next   = static_cast<UInt>(Position < 0 ? Entry : Wrap(Position + Step, Count));
+        const Handle Chosen = mStops[Next];
 
-        Set(Found[Next]);
-        Reveal(Found[Next]);
+        Set(Chosen);
+        Reveal(Chosen);
         return true;
     }
 
@@ -583,17 +557,16 @@ namespace ZyPlugin::UI
             return Cycle(true);
         }
 
-        const Rect       From = mTree.GetFrame(mFocused);
-        Sequence<Handle> Found;
-        Gather(Arena(), Found);
+        const Rect From = mTree.GetFrame(mFocused);
+        Gather();
 
-        Handle Best = Toward(Found, From, Way);
+        Handle Best = Toward(mStops, From, Way);
 
         // With nothing that way in its pane, the move may cross into a window or the hud, never out of a modal.
         if (!Best.IsValid() && !mDispatcher.GetModal().IsValid())
         {
             const Handle Home = mTree.GetRoot(mFocused);
-            Found.Clear();
+            mStops.Clear();
 
             for (const UInt16 Index : mTree.GetOrder())
             {
@@ -603,10 +576,10 @@ namespace ZyPlugin::UI
 
                 if (Open && Root != Home && !Target.IsHidden(0))
                 {
-                    Gather(Root, Found);
+                    Gather(Target);
                 }
             }
-            Best = Toward(Found, From, Way);
+            Best = Toward(mStops, From, Way);
         }
 
         if (!Best.IsValid())
@@ -797,8 +770,8 @@ namespace ZyPlugin::UI
 
     Bool Focus::Gauge(Rect From, Rect To, Heading Way, Ref<Real32> Along, Ref<Real32> Across)
     {
-        const Vector2 Gap      = To.GetCenter() - From.GetCenter();
         const Vector2 Middle   = To.GetCenter();
+        const Vector2 Gap      = Middle - From.GetCenter();
         const Bool    Vertical = (Way == Heading::Up || Way == Heading::Down);
 
         // Boxes overlapping across the way moved, as buttons over a wide field, stand in line whatever their sizes.

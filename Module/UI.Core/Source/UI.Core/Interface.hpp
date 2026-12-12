@@ -32,7 +32,7 @@
 namespace ZyPlugin::UI
 {
     /// \brief Represents the code an action runs on a control's own click or change, handed that control.
-    using Reaction = Delegate<void(Element Control)>;
+    using Reaction = Delegate<void(Element Control), DelegateInlineSize::Smallest>;
 
     /// \brief Represents one user interface, its elements laid out over a target and drawn through a canvas.
     class Interface : public Tree
