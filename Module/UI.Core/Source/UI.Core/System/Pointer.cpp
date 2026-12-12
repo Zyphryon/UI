@@ -640,6 +640,12 @@ namespace ZyPlugin::UI
                     continue;
                 }
 
+                if (Shade && Shade->Region != Rect::One() &&
+                    (Shade->Region.IsEmpty() || !Within(Shade->Crop(Frame), Shade->Radius, Point)))
+                {
+                    continue;
+                }
+
                 // Only what draws, or holds a kind of facet that answers the pointer, stops it.
                 const ConstPtr<Effect>   Extra = mOwner.Peek<Effect>(Slot);
                 const ConstPtr<Backdrop> Layer = mOwner.Peek<Backdrop>(Slot);

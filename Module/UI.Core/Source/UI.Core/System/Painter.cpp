@@ -34,7 +34,7 @@ namespace ZyPlugin::UI
           mLayout   { Layout }
     {
         AddDrawer<Effect>(100, Draw::Create<&Painter::DrawHalos>());
-        AddDrawer<Look>(200, Draw::Create<&Painter::DrawFill>(this));
+        AddDrawer<Look>(200, Draw::Create<&Painter::DrawFill>());
         AddDrawer<Effect>(300, Draw::Create<&Painter::DrawGradient>());
         AddDrawer<Backdrop>(400, Draw::Create<&Painter::DrawBackdrop>(this));
         AddDrawer<Picture>(500, Draw::Create<&Painter::DrawPicture>(this));
@@ -52,12 +52,7 @@ namespace ZyPlugin::UI
     {
         ZY_PROFILE_SCOPE("UI::Painter::Paint");
 
-        // What each row's children hide changes only with the pane, so it is worked out again only then.
-        if (Target.Moved || Target.Touched)
-        {
-            Shelter(Target, Canvas.GetScale());
-        }
-        Trace(Target);
+        Trace(Target, Canvas.GetScale());
 
         const UInt32 Size = Target.GetSize();
 
@@ -128,15 +123,15 @@ namespace ZyPlugin::UI
             }
 
             // A transform moves the element and all it holds as they are drawn, never where they were laid out.
-            const ConstPtr<Effect> Extra       = mTree.Peek<Effect>(Slot);
-            const Bool             Transformed = Extra && Extra->IsTransformed();
+            const Brush Element     = BrushOf(Target, Row, Opacity, Canvas.GetScale(), Shade);
+            const Bool  Transformed = Element.Extra && Element.Extra->IsTransformed();
 
             if (Transformed)
             {
-                Canvas.PushTransform(TransformOf(Target.Frames[Row], * Extra));
+                Canvas.PushTransform(TransformOf(Target.Frames[Row], * Element.Extra));
             }
 
-            Render(Canvas, Target, Row, Opacity);
+            Render(Canvas, Element);
 
             if (Span > 1 || Transformed)
             {
@@ -194,7 +189,8 @@ namespace ZyPlugin::UI
                 }
                 else
                 {
-                    DrawSketch(Canvas, BrushOf(Target, Part.Tag, Part.Opacity, Canvas.GetScale()));
+                    const ConstPtr<Look> Shade = mTree.Peek<Look>(Target.Slots[Part.Tag]);
+                    DrawSketch(Canvas, BrushOf(Target, Part.Tag, Part.Opacity, Canvas.GetScale(), Shade));
                 }
             }));
 
@@ -204,7 +200,7 @@ namespace ZyPlugin::UI
     // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
     // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
 
-    void Painter::Trace(Ref<Pane> Target)
+    void Painter::Trace(Ref<Pane> Target, Real32 Scale)
     {
         if (!Target.Moved && !Target.Touched)
         {
@@ -220,15 +216,21 @@ namespace ZyPlugin::UI
         {
             const UInt32 Depth = Target.Depths[Row];
 
-            if (mRipples.GetSize() < Depth + 2)
-            {
-                mRipples.Advance(Depth + 2 - mRipples.GetSize());
-            }
+            mRipples.Expand(Depth + 2);
 
             // The children left their ripple one level down, and one leaving their union as it was asks nothing.
             Ref<Ripple> Below  = mRipples[Depth + 1];
             const Bool  Marked = HasBit(Target.Marks[Row], Dirty::Paint);
             Bool        Asked  = false;
+
+            if (Whole || Marked || Below.Covered)
+            {
+                const Rect Cover = Target.Spans[Row] > 1 ? Shelter(Target, Row, Scale) : Rect();
+
+                mRipples[Depth].Covered |= Marked || Cover != Target.Covers[Row];
+                Target.Covers[Row]       = Cover;
+                Below.Covered            = false;
+            }
 
             if (Below.Raised)
             {
@@ -329,12 +331,12 @@ namespace ZyPlugin::UI
     // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
     // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
 
-    void Painter::Render(Ref<Canvas> Canvas, ConstRef<Pane> Target, UInt32 Row, Real32 Opacity) const
+    void Painter::Render(Ref<Canvas> Canvas, ConstRef<Brush> Element) const
     {
-        Brush Element = BrushOf(Target, Row, Opacity, Canvas.GetScale());
-
-        // What it holds is drawn as faded as it is, so a cover only hides what lies under it at full opacity.
-        Element.Cover = Opacity >= 1.0f ? Target.Covers[Row] : Rect();
+        if (Element.Shade && Element.Shade->Region.IsEmpty())
+        {
+            return;
+        }
 
         ConstRef<Mask> Held = mTree.GetMask(mTree.GetHandle(Element.Slot));
 
@@ -350,81 +352,44 @@ namespace ZyPlugin::UI
     // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
     // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
 
-    Painter::Brush Painter::BrushOf(ConstRef<Pane> Target, UInt32 Row, Real32 Opacity, Real32 Scale) const
+    Painter::Brush Painter::BrushOf(ConstRef<Pane> Target,
+                                    UInt32         Row,
+                                    Real32         Opacity,
+                                    Real32         Scale,
+                                    ConstPtr<Look> Shade) const
     {
+        const Rect Box = SnapOf(Target.Frames[Row], Scale);
+
         Brush Element;
         Element.Target  = AddressOf(Target);
         Element.Row     = Row;
         Element.Slot    = Target.Slots[Row];
-        Element.Frame   = SnapOf(Target.Frames[Row], Scale);
+        Element.Frame   = Shade ? Shade->Crop(Box) : Box;
         Element.Inner   = Target.Boxes[Row].Padding.Inset(Element.Frame);
         Element.Opacity = Opacity;
-        Element.Shade   = mTree.Peek<Look>(Element.Slot);
+        Element.Shade   = Shade;
         Element.Extra   = mTree.Peek<Effect>(Element.Slot);
-        Element.Radius  = Element.Shade ? Element.Shade->Radius : 0.0f;
+        Element.Radius  = Shade ? Shade->Radius : 0.0f;
+        Element.Cover   = Opacity >= 1.0f ? Target.Covers[Row] : Rect();
         return Element;
     }
 
     // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
     // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
 
-    void Painter::Shelter(Ref<Pane> Target, Real32 Scale)
+    Rect Painter::Shelter(ConstRef<Pane> Target, UInt32 Row, Real32 Scale) const
     {
-        // After a layout every row is redone, else only marked rows and those holding a child whose cover changed.
-        const Bool Whole = Target.Moved;
+        Rect Best;
 
-        mRaised.Clear();
-        mRaised.Advance(Target.GetSize());
-
-        // Children stand after the row holding them, so walking backward finds every child's cover before its parent.
-        for (UInt32 Row = Target.GetSize(); Row-- > 0;)
+        for (UInt32 Child = Row + 1, End = Row + Target.Spans[Row]; Child < End; Child += Target.Spans[Child])
         {
-            const Bool Marked = HasBit(Target.Marks[Row], Dirty::Paint);
-            Bool       Due    = Whole || Marked;
-
-            for (UInt32 Child = Row + 1, End = Row + Target.Spans[Row]; !Due && Child < End;
-                 Child += Target.Spans[Child])
-            {
-                Due = mRaised[Child];
-            }
-
-            if (!Due)
-            {
-                continue;
-            }
-
-            Rect Best;
-
-            for (UInt32 Child = Row + 1, End = Row + Target.Spans[Row]; Child < End; Child += Target.Spans[Child])
-            {
-                const UInt32           Slot  = Target.Slots[Child];
-                const ConstPtr<Look>   Shade = mTree.Peek<Look>(Slot);
-                const ConstPtr<Effect> Extra = mTree.Peek<Effect>(Slot);
-
-                const Bool Altered = (Shade && Shade->Opacity < 1.0f) || (Extra && Extra->IsTransformed());
-
-                if (!mAnimator.IsDrawn(Target, Child) || Altered)
-                {
-                    continue;
-                }
-
-                // A child cutting what it holds to its box hides nothing past it.
-                const Bool Cuts  = (Shade && Shade->Clip) || mTree.Peek<Scroll>(Slot);
-                const Rect Cover = Target.Covers[Child];
-                const Rect Below = Cuts ? Rect::Intersection(Cover, Target.Frames[Child]) : Cover;
-
-                Best = LargerOf(Best, LargerOf(CoverOf(Target, Child, Scale), Below));
-            }
-
-            const UInt32         Slot  = Target.Slots[Row];
-            const ConstPtr<Look> Shade = mTree.Peek<Look>(Slot);
-            const Bool           Cuts  = (Shade && Shade->Clip) || mTree.Peek<Scroll>(Slot);
-            const Rect           Found = Cuts ? Rect::Intersection(Best, Target.Frames[Row]) : Best;
-
-            // What holds the row works its cover out again when the row's own paint changed, or what it holds hides.
-            mRaised[Row]       = Marked || Found != Target.Covers[Row];
-            Target.Covers[Row] = Found;
+            Best = LargerOf(Best, CoverOf(Target, Child, Scale));
         }
+
+        const UInt32         Slot  = Target.Slots[Row];
+        const ConstPtr<Look> Shade = mTree.Peek<Look>(Slot);
+        const Bool           Cuts  = (Shade && Shade->Clip) || mTree.Peek<Scroll>(Slot);
+        return Cuts ? Rect::Intersection(Best, Target.Frames[Row]) : Best;
     }
 
     // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
@@ -432,28 +397,37 @@ namespace ZyPlugin::UI
 
     Rect Painter::CoverOf(ConstRef<Pane> Target, UInt32 Row, Real32 Scale) const
     {
-        const UInt32            Slot  = Target.Slots[Row];
-        const Rect              Frame = Target.Frames[Row];
-        const ConstPtr<Look>    Shade = mTree.Peek<Look>(Slot);
-        const ConstPtr<Effect>  Extra = mTree.Peek<Effect>(Slot);
-        const ConstPtr<Picture> Image = mTree.Peek<Picture>(Slot);
+        const UInt32           Slot  = Target.Slots[Row];
+        const ConstPtr<Look>   Shade = mTree.Peek<Look>(Slot);
+        const ConstPtr<Effect> Extra = mTree.Peek<Effect>(Slot);
 
-        const Bool Plain  = Shade && Shade->Background.IsOpaque();
-        const Bool Graded = Extra && Extra->Fill.From.IsOpaque() && Extra->Fill.To.IsOpaque();
-        const Bool Filled = Plain || Graded;
-        const Bool Ready  =Image && (Image->Source ? Image->Source->HasCompleted() : Image->Texture != 0);
-
-        if (!Filled && (!Ready || !Image->Opaque || !Image->Tint.IsOpaque() || Image->Fit == Fit::Contain))
+        if ((Shade && Shade->Opacity < 1.0f) || (Extra && Extra->IsTransformed()) || !mAnimator.IsDrawn(Target, Row))
         {
             return Rect();
+        }
+
+        const Rect Below  = Target.Covers[Row];
+        const Bool Plain  = Shade && Shade->Background.IsOpaque();
+        const Bool Graded = Extra && Extra->Fill.From.IsOpaque() && Extra->Fill.To.IsOpaque();
+
+        if (!Plain && !Graded)
+        {
+            const ConstPtr<Picture> Image = mTree.Peek<Picture>(Slot);
+
+            if (!Image || !Image->Opaque || !Image->Tint.IsOpaque() || Image->Fit == Fit::Contain ||
+                !(Image->Source ? Image->Source->HasCompleted() : Image->Texture != 0))
+            {
+                return Below;
+            }
         }
 
         // The rounded corners and a pixel of fading edge let what lies under show, so only what is solid counts.
         const Real32 Edge  = 1.0f / Max(Scale, 1.0e-6f);
         const Real32 Side  = (Shade ? Max(Shade->Radius, 0.0f) : 0.0f) + Edge;
-        const Rect   Shown = Frame.Contract(Side, Edge);
+        const Rect   Frame = Target.Frames[Row];
+        const Rect   Shown = (Shade ? Shade->Crop(Frame) : Frame).Contract(Side, Edge);
 
-        return Shown.IsEmpty() ? Rect() : Shown;
+        return Shown.IsEmpty() ? Below : LargerOf(Shown, Below);
     }
 
     // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
@@ -513,49 +487,34 @@ namespace ZyPlugin::UI
     // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
     // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
 
-    void Painter::DrawFill(Ref<Canvas> Canvas, ConstRef<Brush> Element)
-    {
-        ConstRef<Look> Shade = * Element.Shade;
-
-        // The background shows through a gradient that is not opaque, as one fading in or out over a transition.
-        const Bool Covered = Element.Extra && Element.Extra->Fill.From.IsOpaque() && Element.Extra->Fill.To.IsOpaque();
-
-        if (!Covered && Shade.Background.GetAlpha() > 0.0f)
-        {
-            Canvas.DrawRect(Element.Frame, Color::Fade(Shade.Background, Element.Opacity), Element.Radius,
-                            Element.Cover);
-        }
-    }
-
-    // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
-    // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
-
     void Painter::DrawBackdrop(Ref<Canvas> Canvas, ConstRef<Brush> Element) const
     {
-        // A theme's image lies over the fill and under the picture.
         const ConstPtr<Backdrop> Layer = mTree.Peek<Backdrop>(Element.Slot);
 
-        if (!Layer->Source || Layer->Source->HasFailed())
+        if (!Layer->Source)
         {
             return;
         }
 
-        // An image still loading has its element painted again, so it shows on the first paint after it loads.
         if (!Layer->Source->HasCompleted())
         {
-            mTree.Mark(mTree.GetHandle(Element.Slot), Dirty::Paint);
+            if (!Layer->Source->HasFailed())
+            {
+                mTree.Mark(mTree.GetHandle(Element.Slot), Dirty::Paint);
+            }
             return;
         }
 
         const Color Tint = Color::Fade(Layer->Tint, Element.Opacity);
+        const Rect  Part = Element.Shade ? Element.Shade->Crop(Layer->Region) : Layer->Region;
 
         if (Layer->Slice.IsEmpty())
         {
-            Canvas.DrawImage(* Layer->Source, Element.Frame, Layer->Region, Tint, Element.Radius, Layer->Layer);
+            Canvas.DrawImage(* Layer->Source, Element.Frame, Part, Tint, Element.Radius, Layer->Layer);
         }
         else
         {
-            Canvas.DrawSliced(* Layer->Source, Element.Frame, Layer->Region, Layer->Slice, Tint, Layer->Layer);
+            Canvas.DrawSliced(* Layer->Source, Element.Frame, Part, Layer->Slice, Tint, Layer->Layer);
         }
     }
 
@@ -973,6 +932,23 @@ namespace ZyPlugin::UI
         if (Extra.Glow.IsVisible())
         {
             Cast(Canvas, Element.Frame, Extra.Glow, Element.Radius, Element.Opacity, Hole);
+        }
+    }
+
+    // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
+    // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
+
+    void Painter::DrawFill(Ref<Canvas> Canvas, ConstRef<Brush> Element)
+    {
+        ConstRef<Look> Shade = * Element.Shade;
+
+        // The background shows through a gradient that is not opaque, as one fading in or out over a transition.
+        const Bool Covered = Element.Extra && Element.Extra->Fill.From.IsOpaque() && Element.Extra->Fill.To.IsOpaque();
+
+        if (!Covered && Shade.Background.GetAlpha() > 0.0f)
+        {
+            Canvas.DrawRect(Element.Frame, Color::Fade(Shade.Background, Element.Opacity), Element.Radius,
+                            Element.Cover);
         }
     }
 

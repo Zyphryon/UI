@@ -43,5 +43,17 @@ namespace ZyPlugin::UI
 
         /// `true` when what the element's children draw is cut to its box, `false` to let it spill.
         Bool   Clip        = false;
+
+        /// The part of the box and its backdrop to show, in shares of their full bounds, without changing layout.
+        Rect   Region      = Rect::One();
+
+        /// \brief Cuts a box or its texture coordinates to the visible part.
+        ///
+        /// \param Bounds The full rectangle before cropping.
+        /// \return The part of the rectangle shown.
+        ZY_INLINE Rect Crop(Rect Bounds) const
+        {
+            return Rect::Within(Bounds, Region);
+        }
     };
 }

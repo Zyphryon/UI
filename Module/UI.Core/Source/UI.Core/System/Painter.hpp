@@ -152,6 +152,9 @@ namespace ZyPlugin::UI
 
             /// `true` when a child or a row it holds draws differently since the last paint, `false` otherwise.
             Bool Marked = false;
+
+            /// `true` when a child may hide a different area, `false` when the cover can be kept.
+            Bool Covered = false;
         };
 
         /// The rows an element holds from which it bounds a part recorded and replayed whole.
@@ -162,8 +165,9 @@ namespace ZyPlugin::UI
 
         /// \brief Works out again the reach of every row drawing differently, and voids the tape of all holding one.
         ///
-        /// \param Target The pane whose reaches are worked out.
-        void Trace(Ref<Pane> Target);
+        /// \param Target The pane whose reaches and opaque areas are updated.
+        /// \param Scale  The pixels of the target one unit covers.
+        void Trace(Ref<Pane> Target, Real32 Scale);
 
         /// \brief Works out again the reach of a row and every row it holds, children first.
         ///
@@ -182,19 +186,18 @@ namespace ZyPlugin::UI
         /// \brief Draws one element, running every stage of drawing whose kind of facet it holds, in order.
         ///
         /// \param Canvas  The canvas to draw through.
-        /// \param Target  The pane holding the element.
-        /// \param Row     The row of the element.
-        /// \param Opacity The opacity of the element, together with everything holding it.
-        void Render(Ref<Canvas> Canvas, ConstRef<Pane> Target, UInt32 Row, Real32 Opacity) const;
+        /// \param Element The element whose facets to draw.
+        void Render(Ref<Canvas> Canvas, ConstRef<Brush> Element) const;
 
-        /// \brief Gets what a drawer is handed of an element, its cover left empty.
+        /// \brief Gets what a drawer is handed of an element.
         ///
         /// \param Target  The pane holding the element.
         /// \param Row     The row of the element.
         /// \param Opacity The opacity of the element, together with everything holding it.
         /// \param Scale   The pixels of the target one unit covers, which the edges of its frame are moved onto.
+        /// \param Shade   The look used for the element's opacity, or `nullptr` for none.
         /// \return The brush, holding the element's frame, look and effects.
-        Brush BrushOf(ConstRef<Pane> Target, UInt32 Row, Real32 Opacity, Real32 Scale) const;
+        Brush BrushOf(ConstRef<Pane> Target, UInt32 Row, Real32 Opacity, Real32 Scale, ConstPtr<Look> Shade) const;
 
         /// \brief Checks whether a boundary's tape draws it as walking it would now.
         ///
@@ -212,16 +215,18 @@ namespace ZyPlugin::UI
         /// \param Row    The row bounding the part.
         void Replay(Ref<Canvas> Canvas, ConstRef<Pane> Target, UInt32 Row) const;
 
-        /// \brief Works out, for every row of a pane, the largest box what it holds paints opaque, children first.
-        ///
-        /// \param Target The pane whose covers are worked out.
-        /// \param Scale  The pixels of the target one unit covers.
-        void Shelter(Ref<Pane> Target, Real32 Scale);
-
-        /// \brief Gets the box an element paints opaque itself, by its fill or by a picture showing no transparency.
+        /// \brief Finds the largest area covered by an element's children.
         ///
         /// \param Target The pane holding the element.
-        /// \param Row    The row of the element, which must draw at its own full opacity.
+        /// \param Row    The row holding the children.
+        /// \param Scale  The pixels of the target one unit covers.
+        /// \return The opaque area within the element's clip, or an empty box for none.
+        Rect Shelter(ConstRef<Pane> Target, UInt32 Row, Real32 Scale) const;
+
+        /// \brief Gets the biggest box an element or its children paint opaque.
+        ///
+        /// \param Target The pane holding the element.
+        /// \param Row    The row of the element.
         /// \param Scale  The pixels of the target one unit covers, which the edge's pixel of fade is measured in.
         /// \return The box, in pixels, or an empty one when it lets anything through.
         Rect CoverOf(ConstRef<Pane> Target, UInt32 Row, Real32 Scale) const;
@@ -231,12 +236,6 @@ namespace ZyPlugin::UI
         /// \param Canvas The canvas to draw through.
         /// \param Target The pane holding the element whose scope ends.
         void Close(Ref<Canvas> Canvas, Ref<Pane> Target);
-
-        /// \brief Draws an element's background, unless an opaque gradient covers it.
-        ///
-        /// \param Canvas  The canvas to draw through.
-        /// \param Element The element whose look is drawn.
-        void DrawFill(Ref<Canvas> Canvas, ConstRef<Brush> Element);
 
         /// \brief Draws the image a theme lays over an element's fill, asking to be painted again while it loads.
         ///
@@ -360,6 +359,12 @@ namespace ZyPlugin::UI
         /// \param Element The element whose halos are drawn.
         static void DrawHalos(Ref<Canvas> Canvas, ConstRef<Brush> Element);
 
+        /// \brief Draws an element's background, unless an opaque gradient covers it.
+        ///
+        /// \param Canvas  The canvas to draw through.
+        /// \param Element The element whose look is drawn.
+        static void DrawFill(Ref<Canvas> Canvas, ConstRef<Brush> Element);
+
         /// \brief Draws an element's gradient over its background.
         ///
         /// \param Canvas  The canvas to draw through.
@@ -388,7 +393,6 @@ namespace ZyPlugin::UI
         Ref<Layout>      mLayout;
         Sequence<Scope>  mScopes;
         Sequence<Ripple> mRipples;
-        Sequence<Bool>   mRaised;
         Sequence<Drawer> mDrawers;
     };
 }
