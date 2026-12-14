@@ -319,38 +319,30 @@ SamplerState   s_Layer   : register(s2);
 
 float Coverage(ps_Input Input, uint Cut)
 {
+    [branch]
+    if ((Input.Code.x >> 13u) & UI_POLYGON)
+    {
+        // A convex figure ends at whichever of its edges a pixel stands farthest past, each distance carried across it.
+        const float Farthest = max(max(Input.Texture.x, Input.Texture.y), max(Input.Local.x, Input.Local.y));
+        return saturate(0.5 - Farthest);
+    }
+
     // The distance to a rounded box, negative inside it, in pixels.
     const float2 Corner   = abs(Input.Local) - Input.Edge.xy;
     const float  Distance = length(max(Corner, 0.0)) + min(max(Corner.x, Corner.y), 0.0) - Input.Edge.z;
 
-    // Cut at the edge, half a pixel either side of it.
-    float Result = saturate(0.5 - Distance);
+    if (Cut == UI_SHADOW)
+    {
+        return 1.0 - smoothstep(0.0, 1.0, Distance * Input.Fade + 0.5);
+    }
 
-    [branch]
+    const float Cover = saturate(0.5 - Distance);
+
     if (Cut == UI_ROUNDED)
     {
-        // An outline keeps only the band of its thickness just inside the edge.
-        Result -= saturate(0.5 - (Distance + Input.Edge.w));
+        return Cover - saturate(0.5 - (Distance + Input.Edge.w));
     }
-    else if (Cut == UI_SHADOW)
-    {
-        // Solid a blur inside the edge and gone a blur outside it, half faded on the edge itself.
-        const float Ramp = saturate(Distance * Input.Fade + 0.5);
-        Result = 1.0 - Ramp * Ramp * (3.0 - 2.0 * Ramp);
-    }
-    else if ((Input.Code.x >> 13u) & UI_POLYGON)
-    {
-        // A convex figure ends at whichever of its edges a pixel stands farthest past, each distance carried across it.
-        const float Farthest = max(max(Input.Texture.x, Input.Texture.y), max(Input.Local.x, Input.Local.y));
-        Result = saturate(0.5 - Farthest);
-    }
-    else
-    {
-        // Cut at the edge as a box is, then solid there and gone a blur inward.
-        const float Ramp = saturate(-Distance * Input.Fade);
-        Result *= 1.0 - Ramp * Ramp * (3.0 - 2.0 * Ramp);
-    }
-    return Result;
+    return Cover * (1.0 - smoothstep(0.0, 1.0, -Distance * Input.Fade));
 }
 
 float4 Shade(ps_Input Input, uint Paint)
@@ -382,22 +374,21 @@ float4 Shade(ps_Input Input, uint Paint)
         // The font shades premultiplied, while the canvas blends straight alpha.
         return float4(Shaded.rgb / max(Shaded.a, 0.0001), Shaded.a);
     }
-    else if (Paint == UI_IMAGE)
-    {
-        float4 Sample = t_Image.Sample(s_Image, Input.Texture);
 
-        // A target whose alpha holds data shows its colour alone.
-        Sample.a = (Input.Code.x & UI_OPAQUE) ? 1.0 : Sample.a;
-        return Input.Color * Sample;
+    float4 Sample;
+
+    [branch]
+    if (Paint == UI_IMAGE)
+    {
+        Sample = t_Image.Sample(s_Image, Input.Texture);
     }
     else
     {
-        // An array is read at the slice its quad carries, which sprite art stored as an array of one leaves at the first.
-        float4 Sample = t_Layer.Sample(s_Layer, float3(Input.Texture, float(Input.Code.y)));
-
-        Sample.a = (Input.Code.x & UI_OPAQUE) ? 1.0 : Sample.a;
-        return Input.Color * Sample;
+        Sample = t_Layer.Sample(s_Layer, float3(Input.Texture, float(Input.Code.y)));
     }
+
+    Sample.a = (Input.Code.x & UI_OPAQUE) ? 1.0 : Sample.a;
+    return Input.Color * Sample;
 }
 
 float4 main(ps_Input Input) : SV_Target

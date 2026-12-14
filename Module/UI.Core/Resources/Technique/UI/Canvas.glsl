@@ -310,37 +310,29 @@ flat in float v_Fade;
 
 float Coverage(uint Cut)
 {
+    if (((v_Code.x >> 13u) & UI_POLYGON) != 0u)
+    {
+        // A convex figure ends at whichever of its edges a pixel stands farthest past, each distance carried across it.
+        float Farthest = max(max(v_Texture.x, v_Texture.y), max(v_Local.x, v_Local.y));
+        return clamp(0.5 - Farthest, 0.0, 1.0);
+    }
+
     // The distance to a rounded box, negative inside it, in pixels.
     vec2  Corner   = abs(v_Local) - v_Edge.xy;
     float Distance = length(max(Corner, 0.0)) + min(max(Corner.x, Corner.y), 0.0) - v_Edge.z;
 
-    // Cut at the edge, half a pixel either side of it.
-    float Result = clamp(0.5 - Distance, 0.0, 1.0);
+    if (Cut == UI_SHADOW)
+    {
+        return 1.0 - smoothstep(0.0, 1.0, Distance * v_Fade + 0.5);
+    }
+
+    float Cover = clamp(0.5 - Distance, 0.0, 1.0);
 
     if (Cut == UI_ROUNDED)
     {
-        // An outline keeps only the band of its thickness just inside the edge.
-        Result -= clamp(0.5 - (Distance + v_Edge.w), 0.0, 1.0);
+        return Cover - clamp(0.5 - (Distance + v_Edge.w), 0.0, 1.0);
     }
-    else if (Cut == UI_SHADOW)
-    {
-        // Solid a blur inside the edge and gone a blur outside it, half faded on the edge itself.
-        float Ramp = clamp(Distance * v_Fade + 0.5, 0.0, 1.0);
-        Result = 1.0 - Ramp * Ramp * (3.0 - 2.0 * Ramp);
-    }
-    else if (((v_Code.x >> 13u) & UI_POLYGON) != 0u)
-    {
-        // A convex figure ends at whichever of its edges a pixel stands farthest past, each distance carried across it.
-        float Farthest = max(max(v_Texture.x, v_Texture.y), max(v_Local.x, v_Local.y));
-        Result = clamp(0.5 - Farthest, 0.0, 1.0);
-    }
-    else
-    {
-        // Cut at the edge as a box is, then solid there and gone a blur inward.
-        float Ramp = clamp(-Distance * v_Fade, 0.0, 1.0);
-        Result *= 1.0 - Ramp * Ramp * (3.0 - 2.0 * Ramp);
-    }
-    return Result;
+    return Cover * (1.0 - smoothstep(0.0, 1.0, -Distance * v_Fade));
 }
 
 vec4 Shade(uint Paint)
@@ -370,22 +362,20 @@ vec4 Shade(uint Paint)
         // The font shades premultiplied, while the canvas blends straight alpha.
         return vec4(Shaded.rgb / max(Shaded.a, 0.0001), Shaded.a);
     }
-    else if (Paint == UI_IMAGE)
-    {
-        vec4 Sample = texture(t_Image, v_Texture);
 
-        // A target whose alpha holds data shows its colour alone.
-        Sample.a = ((v_Code.x & UI_OPAQUE) != 0u) ? 1.0 : Sample.a;
-        return v_Color * Sample;
+    vec4 Sample;
+
+    if (Paint == UI_IMAGE)
+    {
+        Sample = texture(t_Image, v_Texture);
     }
     else
     {
-        // An array is read at the slice its quad carries, which sprite art stored as an array of one leaves at the first.
-        vec4 Sample = texture(t_Layer, vec3(v_Texture, float(v_Code.y)));
-
-        Sample.a = ((v_Code.x & UI_OPAQUE) != 0u) ? 1.0 : Sample.a;
-        return v_Color * Sample;
+        Sample = texture(t_Layer, vec3(v_Texture, float(v_Code.y)));
     }
+
+    Sample.a = ((v_Code.x & UI_OPAQUE) != 0u) ? 1.0 : Sample.a;
+    return v_Color * Sample;
 }
 
 void main()
