@@ -412,8 +412,24 @@ namespace ZyPlugin::UI
         {
             const ConstPtr<Picture> Image = mTree.Peek<Picture>(Slot);
 
-            if (!Image || !Image->Opaque || !Image->Tint.IsOpaque() || Image->Fit == Fit::Contain ||
-                !(Image->Source ? Image->Source->HasCompleted() : Image->Texture != 0))
+            if (!Image || !Image->Opaque)
+            {
+                return Below;
+            }
+
+            if (!Image->Tint.IsOpaque())
+            {
+                return Below;
+            }
+
+            if (Image->Fit == Fit::Contain)
+            {
+                return Below;
+            }
+
+            const Bool Ready = Image->Source ? Image->Source->HasCompleted() : Image->Texture != 0;
+
+            if (!Ready)
             {
                 return Below;
             }

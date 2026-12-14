@@ -309,8 +309,17 @@ namespace ZyPlugin::UI
                         ZyInput::Modifier  Modifiers,
                         Bool               Repeat) const
     {
-        if (Entry.Key != Key || Entry.Modifiers != Modifiers || (Repeat && !Entry.Repeat) ||
-            (!Entry.Typing && IsTyping()))
+        if (Entry.Key != Key || Entry.Modifiers != Modifiers)
+        {
+            return false;
+        }
+
+        if (Repeat && !Entry.Repeat)
+        {
+            return false;
+        }
+
+        if (!Entry.Typing && IsTyping())
         {
             return false;
         }

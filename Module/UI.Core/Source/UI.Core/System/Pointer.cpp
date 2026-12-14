@@ -640,10 +640,12 @@ namespace ZyPlugin::UI
                     continue;
                 }
 
-                if (Shade && Shade->Region != Rect::One() &&
-                    (Shade->Region.IsEmpty() || !Within(Shade->Crop(Frame), Shade->Radius, Point)))
+                if (Shade && Shade->Region != Rect::One())
                 {
-                    continue;
+                    if (Shade->Region.IsEmpty() || !Within(Shade->Crop(Frame), Shade->Radius, Point))
+                    {
+                        continue;
+                    }
                 }
 
                 // Only what draws, or holds a kind of facet that answers the pointer, stops it.
@@ -655,8 +657,10 @@ namespace ZyPlugin::UI
                 const Bool Inked = Shade && (Shade->Background.GetAlpha() > 0.0f || Shade->BorderWidth > 0.0f);
                 const Bool Shown = (Extra && Extra->Fill.IsVisible()) || (Layer && Layer->Source);
 
-                if (mOwner.IsInteractive(Slot) || Inked || Shown || mOwner.Peek<Picture>(Slot) ||
-                    (Roll && Roll->GetTrack(Frame, Top).Contains(Point)))
+                const Bool Painted = Inked || Shown;
+                const Bool Surface = mOwner.IsInteractive(Slot) || Painted || mOwner.Peek<Picture>(Slot);
+
+                if (Surface || (Roll && Roll->GetTrack(Frame, Top).Contains(Point)))
                 {
                     Found = Row;
                 }

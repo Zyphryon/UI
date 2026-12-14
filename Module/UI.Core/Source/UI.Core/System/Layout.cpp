@@ -679,8 +679,9 @@ namespace ZyPlugin::UI
         Words.Extent = Ruler::Wrap(Source, Words.Content, Words.Size, Allowed, Words.Lines, Words.Widths,
                                    Words.Natural);
 
-        if (Cuts && Words.Extent.GetX() > Width &&
-            Ruler::Ellipsize(Source, Words.Size, Width, Words.Lines, Words.Widths))
+        const Bool Overflow = Cuts && Words.Extent.GetX() > Width;
+
+        if (Overflow && Ruler::Ellipsize(Source, Words.Size, Width, Words.Lines, Words.Widths))
         {
             Words.Natural = kMaximum<Real32>;
         }
