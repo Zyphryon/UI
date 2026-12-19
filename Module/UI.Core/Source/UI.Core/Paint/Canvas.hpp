@@ -18,7 +18,6 @@
 #include <Zyphryon.Graphic/Technique.hpp>
 #include <Zyphryon.Math/Angle.hpp>
 #include <Zyphryon.Math/Matrix3x2.hpp>
-#include <Zyphryon.Math/Matrix4x4.hpp>
 #include <Zyphryon.Render/Font/Font.hpp>
 #include <Zyphryon.Render/Font/FontEffect.hpp>
 
@@ -248,6 +247,14 @@ namespace ZyPlugin::UI
                     ObtainPipeline();
                 }
             }
+        }
+
+        /// \brief Sets the brightness an HDR display shows white at, which every draw is scaled to from here on.
+        ///
+        /// \param White The brightness in nits, or zero when the display is not in HDR.
+        ZY_INLINE void SetWhite(Real32 White)
+        {
+            mWhite = (White > 0.0f ? White / static_cast<Real32>(ZyGraphic::kNits) : 1.0f);
         }
 
         /// \brief Draws every opaque quad first, nearest first, keeping its depth, so nothing under it is shaded.
@@ -626,6 +633,16 @@ namespace ZyPlugin::UI
         /// The pixels a middle must cover before the three more quads that split it off cost less than shading it.
         static constexpr Real32 kLarge      = 16384.0f;
 
+        /// \brief Represents what every quad of a frame reads, as the shader's global block.
+        struct Global final
+        {
+            /// The scale in `XY` and the offset in `ZW` that take pixels of the target to its clip space.
+            Vector4 Camera;
+
+            /// The factor every colour is scaled by as it is written in `X`, one unless the display is in HDR.
+            Vector4 White;
+        };
+
         /// \brief Represents what a glyph run reads besides its atlas, as the shader's array element.
         struct Material final
         {
@@ -988,8 +1005,9 @@ namespace ZyPlugin::UI
         ZyGraphic::Object              mBlank;
         ZyGraphic::Object              mSheet;
         Colorspace                     mColorspace;
+        Real32                         mWhite;
         Real32                         mScale;
-        Matrix4x4                      mProjection;
+        Vector4                        mProjection;
         Rect                           mViewport;
         Rect                           mClip;
         ConstPtr<Matrix3x2>            mTransform;

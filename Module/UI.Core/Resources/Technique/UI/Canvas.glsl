@@ -6,7 +6,8 @@
 
 layout(std140, binding = 0) uniform cb_Global
 {
-    mat4 u_Camera;
+    vec4 u_Camera;
+    vec4 u_White;
 };
 
 // What a run of glyphs reads besides its atlas, one per effect drawn in the frame.
@@ -265,8 +266,7 @@ void main()
     int  Slot  = int((Code >> 5u) & uint(UI_TRANSFORMS - 1)) * 2;
     vec2 Moved = vec2(dot(u_Transforms[Slot].xyz, vec3(Position, 1.0)), dot(u_Transforms[Slot + 1].xyz, vec3(Position, 1.0)));
 
-    gl_Position   = u_Camera * vec4(Moved, 0.0, 1.0);
-    gl_Position.z = a_Depth * gl_Position.w;
+    gl_Position = vec4(Moved * u_Camera.xy + u_Camera.zw, a_Depth, 1.0);
     v_Code      = uvec2(Code, (Paint == UI_LAYERED) ? a_Shape.z : a_Shape.y);
 
 #if   defined(ENABLE_SRGB_ENCODE)
@@ -413,7 +413,7 @@ void main()
     }
 #endif // ENABLE_SRGB_ENCODE
 
-    Result.rgb *= ((Code & UI_PREMULTIPLIED) != 0u) ? v_Color.a * Cover : Result.a;
+    Result.rgb *= (((Code & UI_PREMULTIPLIED) != 0u) ? v_Color.a * Cover : Result.a) * u_White.x;
     out_Color = Result;
 }
 

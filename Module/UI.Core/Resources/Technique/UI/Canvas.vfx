@@ -34,7 +34,8 @@
             { "Name": "Layer", "Frequency": "Material", "Register": 2 }
         ],
         "Uniforms": [
-            { "Name": "Camera", "Frequency": "Frame", "Type": "Float4", "Count": 4 }
+            { "Name": "Camera", "Frequency": "Frame", "Type": "Float4" },
+            { "Name": "White",  "Frequency": "Frame", "Type": "Float4" }
         ]
     },
     "Program": {

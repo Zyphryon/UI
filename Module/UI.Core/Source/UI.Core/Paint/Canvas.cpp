@@ -37,6 +37,7 @@ namespace ZyPlugin::UI
           mBlank      { 0 },
           mSheet      { 0 },
           mColorspace { Colorspace::Linear },
+          mWhite      { 1.0f },
           mScale      { 1.0f },
           mTransform  { nullptr },
           mSlot       { 0 },
@@ -177,7 +178,7 @@ namespace ZyPlugin::UI
         mViewport   = Rect(0.0f, 0.0f, Width, Height);
         mClip       = mViewport;
         mTransform  = nullptr;
-        mProjection = Matrix4x4::CreateOrthographic(0.0f, Width, Height, 0.0f, -1.0f, +1.0f);
+        mProjection = Vector4(2.0f / Width, -2.0f / Height, -1.0f, 1.0f);
     }
 
     // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
@@ -294,7 +295,8 @@ namespace ZyPlugin::UI
 
         const ConstSpan         Strip(kCorners.GetData(), kCorners.GetSize());
         const ZyGraphic::Stream Corners = mGraphics->AllocateInFlightIndices<UInt16>(Strip);
-        const ZyGraphic::Stream Camera  = mGraphics->AllocateInFlightUniforms<Matrix4x4>(ConstSpan(mProjection));
+        const Global            Frame(mProjection, Vector4(mWhite, 0.0f, 0.0f, 0.0f));
+        const ZyGraphic::Stream Camera  = mGraphics->AllocateInFlightUniforms<Global>(ConstSpan(Frame));
 
         // Materials and transforms go up in whole blocks the shader's arrays fill.
         constexpr UInt32 kMaterialBlock  = kMaterials * sizeof(Material);

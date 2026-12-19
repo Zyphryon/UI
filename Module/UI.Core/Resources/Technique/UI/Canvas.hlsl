@@ -6,7 +6,8 @@
 
 cbuffer cb_Global : register(b0)
 {
-    float4x4 u_Camera;
+    float4 u_Camera;
+    float4 u_White;
 };
 
 /// What a run of glyphs reads besides its atlas, one per effect drawn in the frame.
@@ -277,8 +278,7 @@ ps_Input main(vs_Input Input)
     const uint   Slot  = ((Code >> 5u) & (UI_TRANSFORMS - 1u)) * 2u;
     const float2 Moved = float2(dot(u_Transforms[Slot].xyz, float3(Position, 1.0)), dot(u_Transforms[Slot + 1u].xyz, float3(Position, 1.0)));
 
-    Result.Position   = mul(u_Camera, float4(Moved, 0.0f, 1.0f));
-    Result.Position.z = Input.Depth * Result.Position.w;
+    Result.Position = float4(Moved * u_Camera.xy + u_Camera.zw, Input.Depth, 1.0f);
     Result.Code     = uint2(Code, (Paint == UI_LAYERED) ? Input.Shape.z : Input.Shape.y);
 
 #if   defined(ENABLE_SRGB_ENCODE)
@@ -428,7 +428,7 @@ float4 main(ps_Input Input) : SV_Target
     }
 #endif // ENABLE_SRGB_ENCODE
 
-    Result.rgb *= (Code & UI_PREMULTIPLIED) ? Input.Color.a * Cover : Result.a;
+    Result.rgb *= ((Code & UI_PREMULTIPLIED) ? Input.Color.a * Cover : Result.a) * u_White.x;
     return Result;
 }
 
