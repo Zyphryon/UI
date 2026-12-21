@@ -1021,6 +1021,10 @@ namespace ZyPlugin::UI
                                 Color                          Tint,
                                 ConstRef<ZyRender::FontEffect> Effect)
     {
+        // Half the line gap lies over the text and half under it, so a line sits centred in what it advances by.
+        ConstRef<ZyRender::Font::Metrics> Metrics  = Font.GetMetrics();
+        const Real32                      Baseline = Origin.GetY() + (Metrics.Ascender + Metrics.Gap * 0.5f) * Size;
+
         // The shader reads the outline's offset and bias in target pixels, so they scale as every length does.
         return Run {
             .Owner  = this,
@@ -1034,7 +1038,7 @@ namespace ZyPlugin::UI
                 .Roundness = Effect.GetInsetRoundness(),
                 .Threshold = Effect.GetInsetThreshold()
             },
-            .Origin = Vector2(Origin.GetX(), Origin.GetY() + Font.GetMetrics().Ascender * Size),
+            .Origin = Vector2(Origin.GetX(), Baseline),
             .Size   = Size,
             .Tint   = Tint.ToRGBA8(),
             .Shape  = Measure(Cut::Plain, Paint::Glyph, 0.0f, 0.0f, 0.0f)
