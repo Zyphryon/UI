@@ -100,6 +100,12 @@ namespace ZyPlugin::UI
         /// \param Target The window to show.
         static void Show(Ref<Interface> Owner, Handle Target);
 
+        /// \brief Shows a hidden window over every other window, or hides a shown one, without reporting it.
+        ///
+        /// \param Owner  The interface it stands in.
+        /// \param Target The window to turn, left alone once it is destroyed.
+        static void Toggle(Ref<Interface> Owner, Handle Target);
+
         /// \brief Gets the panel a window holds its content in.
         ///
         /// \param Target The window whose content is wanted.
