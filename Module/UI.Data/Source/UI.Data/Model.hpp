@@ -173,6 +173,13 @@ namespace ZyPlugin::UI
         /// \return The record, or `nullptr` when there is no such record.
         Ptr<Model> GetRecord(Text List, UInt32 Index);
 
+        /// \brief Gets a record of a list, adding one at its end when there is no such record.
+        ///
+        /// \param List  The path of the list, as `Party` or `Party[2].Bag`.
+        /// \param Index The index of the record, at most the count of records.
+        /// \return The record, or `nullptr` when the path names a record that does not exist.
+        Ptr<Model> Obtain(Text List, UInt32 Index);
+
         /// \brief Keeps a list matched to a source, record for record by key, and fills each record from its item.
         ///
         /// \param List   The path of the list, as `Party` or `Party[2].Bag`.
