@@ -307,13 +307,14 @@ namespace ZyPlugin::UI
         const UInt32 MaterialBytes  = MaterialSlots * static_cast<UInt32>(sizeof(Material));
         const UInt32 TransformBytes = TransformSlots * static_cast<UInt32>(sizeof(Affine));
 
-        ZyGraphic::Transient<Byte> Materials  = mGraphics->AllocateInFlightUniforms<Byte>(MaterialBytes);
-        ZyGraphic::Transient<Byte> Transforms = mGraphics->AllocateInFlightUniforms<Byte>(TransformBytes);
+        ZyGraphic::Transient<Byte> Materials = mGraphics->AllocateInFlightUniforms<Byte>(MaterialBytes);
 
         if (!mMaterials.IsEmpty())
         {
             Materials.Copy(ConstSpan(mMaterials.GetData(), mMaterials.GetSize()), 0);
         }
+
+        ZyGraphic::Transient<Byte> Transforms = mGraphics->AllocateInFlightUniforms<Byte>(TransformBytes);
         Transforms.Copy(ConstSpan(mAffines.GetData(), mAffines.GetSize()), 0);
 
         const ZyGraphic::Stream Instances  = Quads.GetStream();
