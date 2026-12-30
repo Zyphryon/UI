@@ -28,10 +28,8 @@ namespace ZyPlugin::UI
           mBehind     { 0 },
           mDepth      { false },
           mTape       { nullptr },
-          mKind       { Paint::Colour },
-          mTexture    { 0 },
-          mSampling   { Filter::Linear },
-          mUncut      { false },
+          mMark       { 0 },
+          mMaterial   { 0 },
           mSampler    { 0 },
           mPoint      { 0 },
           mBlank      { 0 },
@@ -381,44 +379,46 @@ namespace ZyPlugin::UI
 
     void Canvas::Arrange(Span<Quad> Output)
     {
-        UInt32 Written = 0;
+        // Opaque quads fill the front, nearest first, and the rest fill the back in the order asked.
+        UInt32 Front = 0;
+        UInt32 Back  = mCount;
+        UInt32 Last  = mCount;
 
         // A later quad stands nearer, each at a depth of its own between zero and one.
         const Real32 Step = 1.0f / static_cast<Real32>(mCount + 1);
         const UInt32 Real = static_cast<UInt32>(mBatches.GetSize());
 
-        const auto Write = [&](UInt32 Index)
-        {
-            Ref<Quad> Kept = Output[Written++];
-            Kept       = mQuads[Index];
-            Kept.Depth = 1.0f - static_cast<Real32>(Index + 1) * Step;
-        };
-
-        // Opaque quads go last batch first, nearest first, so nothing behind is shaded.
         for (UInt32 Number = Real; Number-- > 0;)
         {
-            ConstRef<Batch> Run   = mBatches[Number];
-            const UInt32    First = Run.Offset;
-            const UInt32    Last  = (Number + 1 < Real) ? mBatches[Number + 1].Offset : mCount;
-            const UInt32    Start = Written;
+            const UInt32 First = mBatches[Number].Offset;
+            const UInt32 Start = Front;
 
             Bool Image = false;
             Bool Layer = false;
 
             for (UInt32 Index = Last; Index-- > First;)
             {
-                if (IsSolid(mQuads[Index]))
+                ConstRef<Quad> Drawn = mQuads[Index];
+                const Bool     Solid = IsSolid(Drawn);
+
+                Ref<Quad> Kept = Output[Solid ? Front++ : --Back];
+                Kept       = Drawn;
+                Kept.Depth = 1.0f - static_cast<Real32>(Index + 1) * Step;
+
+                if (Solid)
                 {
-                    const UInt16 Kind = (mQuads[Index].Shape[3] >> 2u) & 3u;
+                    const UInt16 Kind = (Drawn.Shape[3] >> 2u) & 3u;
 
                     Image = Image || Kind == ZyEnum::Cast(Paint::Image);
                     Layer = Layer || Kind == ZyEnum::Cast(Paint::Layered);
-
-                    Write(Index);
                 }
             }
 
-            const UInt32 Count = Written - Start;
+            // The batch goes on from where its first quad drawn in order was put.
+            mBatches[Number].Offset = Back;
+            Last                    = First;
+
+            const UInt32 Count = Front - Start;
 
             if (Count == 0)
             {
@@ -475,19 +475,8 @@ namespace ZyPlugin::UI
         // The rest in the order asked, each tested against nearer opaque quads.
         for (UInt32 Number = 0; Number < Real; ++Number)
         {
-            const UInt32 First = mBatches[Number].Offset;
-            const UInt32 Last  = (Number + 1 < Real) ? mBatches[Number + 1].Offset : mCount;
-            const UInt32 Start = Written;
-
-            for (UInt32 Index = First; Index < Last; ++Index)
-            {
-                if (!IsSolid(mQuads[Index]))
-                {
-                    Write(Index);
-                }
-            }
-
-            const UInt32 Count = Written - Start;
+            const UInt32 Start = mBatches[Number].Offset;
+            const UInt32 Count = ((Number + 1 < Real) ? mBatches[Number + 1].Offset : mCount) - Start;
 
             if (Count == 0)
             {
@@ -1041,7 +1030,7 @@ namespace ZyPlugin::UI
             To   = Part.To.ToRGBA8();
         }
 
-        Owner->Emit(Box, Box, Rect::EncodeNormalized<UInt16>(Region), From, To, Shape);
+        ZY_INLINE_CALL Owner->Emit(Box, Box.Contract(Trim), Rect::EncodeNormalized<UInt16>(Region), From, To, Shape);
     }
 
     // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
@@ -1061,7 +1050,7 @@ namespace ZyPlugin::UI
         const Color Outset = Color::FromColor8(Effect.GetOutsetColor());
 
         // The shader reads the outline's offset and bias in target pixels, so they scale as every length does.
-        return Run {
+        Run Line {
             .Owner  = this,
             .Font   = AddressOf(Font),
             .Effect = Material {
@@ -1078,6 +1067,17 @@ namespace ZyPlugin::UI
             .Tint   = Tint.ToRGBA8(),
             .Shape  = Measure(Cut::Plain, Paint::Glyph, 0.0f, 0.0f, 0.0f)
         };
+
+        // The field reaches past what the shader shows of it, and only text square to the target knows how far.
+        if (!mTransform)
+        {
+            ConstRef<Material> Look   = Line.Effect;
+            const Real32       Spread = Size * mScale * Metrics.Distance / Metrics.Size;
+            const Real32       Unseen = Spread * (Look.Threshold - Look.Width) - Look.Offset - Look.Bias - 0.5f;
+
+            Line.Trim = Max(Unseen, 0.0f) * GetPixel();
+        }
+        return Line;
     }
 
     // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
@@ -1125,10 +1125,10 @@ namespace ZyPlugin::UI
             Last.Filters[Place]  = Sampling;
         }
 
-        mKind     = Kind;
-        mTexture  = Texture;
-        mSampling = Sampling;
-        mUncut    = Uncut;
+        if (mTape)
+        {
+            Note(Kind, Texture, Sampling, Uncut);
+        }
         return true;
     }
 
@@ -1153,11 +1153,6 @@ namespace ZyPlugin::UI
         Drawn.Shape  = { };
 
         Drawn.Shape[3] = static_cast<UInt16>(Code | (mSlot << 5));
-
-        if (mTape)
-        {
-            Note(Drawn);
-        }
     }
 
     // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
@@ -1267,11 +1262,6 @@ namespace ZyPlugin::UI
         Drawn.Shape  = Shape;
 
         Drawn.Shape[3] |= static_cast<UInt16>(mSlot << 5);
-
-        if (mTape)
-        {
-            Note(Drawn);
-        }
     }
 
     // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
@@ -1496,12 +1486,14 @@ namespace ZyPlugin::UI
 
             if (Compare(Seen, Asked, sizeof(Material)))
             {
-                return (Index - 1) % kMaterials;
+                mMaterial = Index - 1;
+                return mMaterial % kMaterials;
             }
         }
 
         mMaterials.Append(Wanted);
-        return (Size % kMaterials);
+        mMaterial = Size;
+        return mMaterial % kMaterials;
     }
 
     // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
@@ -1509,10 +1501,12 @@ namespace ZyPlugin::UI
 
     void Canvas::Record(Ptr<Tape> Into)
     {
-        mTape = Into;
+        Commit();
+        Resume(Into);
 
         if (mTape)
         {
+            mTape->Quads.Clear();
             mTape->Steps.Clear();
             mTape->Lives.Clear();
             mTape->Turns.Clear();
@@ -1541,30 +1535,51 @@ namespace ZyPlugin::UI
     // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
     // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
 
-    void Canvas::Note(ConstRef<Quad> Drawn)
+    void Canvas::Commit()
     {
-        Ref<Tape::Step> Kept = mTape->Steps.Append();
-        Kept.Drawn    = Drawn;
-        Kept.Texture  = mTexture;
-        Kept.Clip     = mClip;
-        Kept.Kind     = static_cast<UInt8>(mKind);
-        Kept.Sampling = mSampling;
-        Kept.Uncut    = mUncut;
+        if (mTape && mCount > mMark)
+        {
+            mTape->Quads.Append(ConstSpan(AddressOf(mQuads[mMark]), mCount - mMark));
+            mMark = mCount;
+        }
+    }
 
-        // A transform or material unchanged since the quad before is kept once, so a run of quads shares it.
+    // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
+    // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
+
+    void Canvas::Note(Paint Kind, ZyGraphic::Object Texture, Filter Sampling, Bool Uncut)
+    {
+        Commit();
+
+        Tape::Step Now;
+        Now.First    = static_cast<UInt32>(mTape->Quads.GetSize());
+        Now.Texture  = Texture;
+        Now.Clip     = mClip;
+        Now.Kind     = Kind;
+        Now.Sampling = Sampling;
+        Now.Uncut    = Uncut;
+
+        // A transform or material unchanged since the run before is kept once, so runs share it.
         if (mTransform)
         {
-            Kept.Turn = Keep(mTape->Turns, * mTransform);
+            Now.Turn = Keep(mTape->Turns, * mTransform);
         }
 
-        if (mKind == Paint::Glyph && !mBatches.IsEmpty())
+        if (Kind == Paint::Glyph)
         {
-            const UInt32 Global = mBatches.GetBack().Materials * kMaterials + Drawn.Shape[1];
-
             Array<Byte, 48> Bytes;
-            Copy(Bytes.GetData(), sizeof(Material), reinterpret_cast<ConstPtr<Byte>>(AddressOf(mMaterials[Global])));
+            Copy(Bytes.GetData(), sizeof(Material), reinterpret_cast<ConstPtr<Byte>>(AddressOf(mMaterials[mMaterial])));
 
-            Kept.Material = Keep(mTape->Materials, Bytes);
+            Now.Material = Keep(mTape->Materials, Bytes);
+        }
+
+        // A part drawn anew every frame parts the runs around it, as a replay draws it between them.
+        const UInt Size  = mTape->Steps.GetSize();
+        const Bool Apart = !mTape->Lives.IsEmpty() && mTape->Lives.GetBack().At == Size;
+
+        if (Size == 0 || Apart || !Now.Joins(mTape->Steps.GetBack()))
+        {
+            mTape->Steps.Append(Now);
         }
     }
 
@@ -1579,6 +1594,8 @@ namespace ZyPlugin::UI
         {
             return nullptr;
         }
+
+        Commit();
 
         Ref<Tape::Live> Kept = Paused->Lives.Append();
         Kept.At      = static_cast<UInt32>(Paused->Steps.GetSize());
@@ -1643,38 +1660,63 @@ namespace ZyPlugin::UI
             }
         };
 
-        for (UInt Index = 0; Index < From.Steps.GetSize(); ++Index)
+        const UInt Size = From.Steps.GetSize();
+
+        for (UInt Index = 0; Index < Size; ++Index)
         {
             Relive(Index);
 
             ConstRef<Tape::Step> Step = From.Steps[Index];
+            const UInt           Last = (Index + 1 < Size) ? From.Steps[Index + 1].First : From.Quads.GetSize();
+            const ConstSpan      Kept(From.Quads.GetData() + Step.First, Last - Step.First);
 
-            mClip = Step.Clip;
-            Take(Step.Turn);
-
-            const Paint Kind  = static_cast<Paint>(Step.Kind);
-            Steps       Shape = Step.Drawn.Shape;
-
-            if (Kind == Paint::Glyph && Step.Material != Tape::kNone)
-            {
-                Material Kept;
-                Copy(reinterpret_cast<Ptr<Byte>>(AddressOf(Kept)), sizeof(Material),
-                     From.Materials[Step.Material].GetData());
-                Shape[1] = static_cast<UInt16>(AdoptMaterial(Kept));
-            }
-
-            if (!Open(Kind, Step.Texture, Step.Sampling, Step.Uncut))
+            // The clip may have cut away every quad of a run.
+            if (Kept.IsEmpty())
             {
                 continue;
             }
 
-            Ref<Quad> Drawn = Claim();
-            Drawn = Step.Drawn;
-            Drawn.Shape    = Shape;
-            Drawn.Shape[3] = static_cast<UInt16>((Shape[3] & ~((kTransforms - 1) << 5)) | (mSlot << 5));
+            mClip = Step.Clip;
+            Take(Step.Turn);
+
+            UInt16 Held = 0;
+
+            if (Step.Material != Tape::kNone)
+            {
+                Material Look;
+                Copy(reinterpret_cast<Ptr<Byte>>(AddressOf(Look)),
+                     sizeof(Material),
+                     From.Materials[Step.Material].GetData());
+                Held = static_cast<UInt16>(AdoptMaterial(Look));
+            }
+
+            if (!Open(Step.Kind, Step.Texture, Step.Sampling, Step.Uncut))
+            {
+                continue;
+            }
+
+            const Span Drawn(AddressOf(Claim(static_cast<UInt32>(Kept.GetSize()))), Kept.GetSize());
+            Copy(Drawn.GetData(), Drawn.GetSize(), Kept.GetData());
+
+            // Only glyphs name a material, and only what a transform moves names a slot other than the identity's.
+            if (Step.Material != Tape::kNone)
+            {
+                for (Ref<Quad> Each : Drawn)
+                {
+                    Each.Shape[1] = Held;
+                }
+            }
+
+            if (Step.Turn != Tape::kNone)
+            {
+                for (Ref<Quad> Each : Drawn)
+                {
+                    Each.Shape[3] = static_cast<UInt16>((Each.Shape[3] & ~((kTransforms - 1) << 5)) | (mSlot << 5));
+                }
+            }
         }
 
-        Relive(From.Steps.GetSize());
+        Relive(Size);
 
         mClip      = Clip;
         mTransform = Transform;

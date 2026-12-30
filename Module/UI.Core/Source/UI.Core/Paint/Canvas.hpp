@@ -101,32 +101,44 @@ namespace ZyPlugin::UI
         /// \brief Represents what one pane drew, each quad with what it was drawn under, to draw it again unwalked.
         struct Tape final
         {
-            /// \brief Represents one quad recorded, with the batch, clip, transform and material it was drawn under.
+            /// \brief Represents a run of quads recorded under the same batch, clip, transform and material.
             struct Step final
             {
-                /// The quad as it was emitted, its transform slot and material slot worked out again on replay.
-                Quad              Drawn;
+                /// The index of the first quad of the run, which ends where the next one starts.
+                UInt32            First    = 0;
 
-                /// The texture the quad's batch read.
-                ZyGraphic::Object Texture  = 0;
-
-                /// The clip the quad was drawn under, in pixels.
-                Rect              Clip;
-
-                /// The index of the transform the quad was drawn under, or \ref kNone for none.
+                /// The index of the transform the quads were drawn under, or \ref kNone for none.
                 UInt16            Turn     = 0xFFFF;
 
-                /// The index of the glyph material the quad read, or \ref kNone for none.
+                /// The index of the glyph material the quads read, or \ref kNone for none.
                 UInt16            Material = 0xFFFF;
 
-                /// The kind of paint the quad's batch was opened for.
-                UInt8             Kind     = 0;
+                /// The texture the quads' batch read.
+                ZyGraphic::Object Texture  = 0;
 
-                /// The way the quad's texture is read.
+                /// The clip the quads were drawn under, in pixels.
+                Rect              Clip;
+
+                /// The kind of paint the quads' batch was opened for.
+                Paint             Kind     = Paint::Colour;
+
+                /// The way the quads' texture is read.
                 Filter            Sampling = Filter::Linear;
 
-                /// `true` when the quad's batch was opened to stand at the clip with the scissor, `false` otherwise.
+                /// `true` when the quads' batch was opened to stand at the clip with the scissor, `false` otherwise.
                 Bool              Uncut    = false;
+
+                /// \brief Checks whether its quads were drawn under the same as those of another run.
+                ///
+                /// \param Other The run to compare against.
+                /// \return `true` if one run can hold the quads of both, `false` otherwise.
+                ZY_INLINE Bool Joins(ConstRef<Step> Other) const
+                {
+                    const Bool Placed = Turn == Other.Turn && Clip == Other.Clip && Uncut == Other.Uncut;
+                    const Bool Reads  = Texture == Other.Texture && Material == Other.Material;
+
+                    return Placed && Reads && Kind == Other.Kind && Sampling == Other.Sampling;
+                }
             };
 
             /// \brief Represents a part of the pane drawn anew every frame, as a sketch, which a replay hands back.
@@ -154,7 +166,10 @@ namespace ZyPlugin::UI
             /// The parts drawn anew every frame, in the order they were drawn.
             Sequence<Live>            Lives;
 
-            /// The quads recorded, in the order they were drawn.
+            /// The quads as they were emitted, whose transform and material slots are worked out again on replay.
+            Sequence<Quad>            Quads;
+
+            /// The runs the quads were drawn in, in the order they were drawn.
             Sequence<Step>            Steps;
 
             /// The transforms the quads were drawn under, each once in a row.
@@ -291,6 +306,7 @@ namespace ZyPlugin::UI
         ZY_INLINE void Resume(Ptr<Tape> Into)
         {
             mTape = Into;
+            mMark = mCount;
         }
 
         /// \brief Draws again what a tape recorded, as it was drawn, through the batches of this frame.
@@ -648,7 +664,7 @@ namespace ZyPlugin::UI
         static constexpr UInt32 kTransforms = 128;
 
         /// The pixels a middle must cover before the three more quads that split it off cost less than shading it.
-        static constexpr Real32 kLarge      = 16384.0f;
+        static constexpr Real32 kLarge      = 2048.0f;
 
         /// \brief Represents what every quad of a frame reads, as the shader's global block.
         struct Global final
@@ -750,6 +766,9 @@ namespace ZyPlugin::UI
             /// The size the line is set at, in the units drawn in.
             Real32                   Size  = 0.0f;
 
+            /// The margin of a glyph's box that shows neither it nor its outline, in the units drawn in.
+            Real32                   Trim  = 0.0f;
+
             /// The colour, packed.
             UInt32                   Tint  = 0;
 
@@ -807,10 +826,16 @@ namespace ZyPlugin::UI
         template<typename Type>
         static UInt16 Keep(Ref<Sequence<Type>> Entries, ConstRef<Type> Value);
 
-        /// \brief Records the quad just emitted into the tape, with the batch, clip, transform and material.
+        /// \brief Copies the quads emitted since the last call onto the tape being recorded, if any.
+        void Commit();
+
+        /// \brief Records what the next quads are drawn under into the tape, going on with the last run when it can.
         ///
-        /// \param Drawn The quad.
-        void Note(ConstRef<Quad> Drawn);
+        /// \param Kind     The paint the quads are filled with.
+        /// \param Texture  The texture they sample, or nought for a colour.
+        /// \param Sampling The filter the texture is read with.
+        /// \param Uncut    `true` when their batch stands at the clip with the scissor, `false` otherwise.
+        void Note(Paint Kind, ZyGraphic::Object Texture, Filter Sampling, Bool Uncut);
 
         /// \brief Orders the frame's quads for drawing with depth and lists the runs that draw them.
         ///
@@ -991,16 +1016,20 @@ namespace ZyPlugin::UI
             return 1.0f / Max(mScale, 1.0e-6f);
         }
 
-        /// \brief Takes the next quad of the frame, growing the quads ahead in large steps.
+        /// \brief Takes the next quads of the frame, growing the quads ahead in large steps.
         ///
-        /// \return The quad, holding whatever an earlier frame left in it.
-        ZY_INLINE Ref<Quad> Claim()
+        /// \param Count The number of quads, which stand in a row.
+        /// \return The first of them, holding whatever an earlier frame left in it.
+        ZY_INLINE Ref<Quad> Claim(UInt32 Count = 1)
         {
-            if (mCount == mQuads.GetSize())
+            if (mCount + Count > mQuads.GetSize())
             {
-                mQuads.Advance(Max<UInt>(mQuads.GetSize(), 256));
+                mQuads.Advance(Max<UInt>(mQuads.GetSize(), Count, 256));
             }
-            return mQuads[mCount++];
+
+            Ref<Quad> First = mQuads[mCount];
+            mCount += Count;
+            return First;
         }
 
         /// \brief Gets the slot of a batch the texture of a kind of paint takes.
@@ -1024,10 +1053,8 @@ namespace ZyPlugin::UI
         ZyGraphic::Object              mBehind;
         Bool                           mDepth;
         Ptr<Tape>                      mTape;
-        Paint                          mKind;
-        ZyGraphic::Object              mTexture;
-        Filter                         mSampling;
-        Bool                           mUncut;
+        UInt32                         mMark;
+        UInt32                         mMaterial;
         Matrix3x2                      mReplayed;
         ZyGraphic::Object              mSampler;
         ZyGraphic::Object              mPoint;
