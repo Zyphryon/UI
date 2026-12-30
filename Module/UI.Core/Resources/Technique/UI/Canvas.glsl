@@ -271,13 +271,13 @@ void main()
 
 #if   defined(ENABLE_SRGB_ENCODE)
     // Stored as sRGB and blended as written, so a colour alone passes through; only what it multiplies is decoded.
-    if (Paint != UI_COLOUR && (Code & UI_GRADIENT) == 0u)
+    if (Paint != UI_COLOUR && Paint != UI_GLYPH)
     {
         Color.rgb = sRGBDecode(Color.rgb);
     }
 #elif defined(ENABLE_SRGB_TARGET)
-    // A gradient blends its ends as written and is decoded where it is drawn; any other colour is decoded once here.
-    if ((Code & UI_GRADIENT) == 0u)
+    // A gradient or a glyph blends as written and is decoded where it is drawn; any other colour is decoded once here.
+    if (Paint != UI_GLYPH && (Code & UI_GRADIENT) == 0u)
     {
         Color.rgb = sRGBDecode(Color.rgb);
     }
@@ -403,12 +403,12 @@ void main()
     }
 
 #if   defined(ENABLE_SRGB_ENCODE)
-    if (Paint != UI_COLOUR && (Code & UI_GRADIENT) == 0u)
+    if (Paint != UI_COLOUR && Paint != UI_GLYPH)
     {
         Result.rgb = sRGBEncode(Result.rgb);
     }
 #elif defined(ENABLE_SRGB_TARGET)
-    if ((Code & UI_GRADIENT) != 0u)
+    if (Paint == UI_GLYPH || (Code & UI_GRADIENT) != 0u)
     {
         Result.rgb = sRGBDecode(Result.rgb);
     }
