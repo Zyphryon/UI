@@ -283,7 +283,7 @@ ps_Input main(vs_Input Input)
 
 #if   defined(ENABLE_SRGB_ENCODE)
     // Stored as sRGB and blended as written, so a colour alone passes through; only what it multiplies is decoded.
-    if (Paint != UI_COLOUR)
+    if (Paint != UI_COLOUR && !(Code & UI_GRADIENT))
     {
         Color.rgb = sRGBDecode(Color.rgb);
     }
@@ -355,6 +355,7 @@ float4 Shade(ps_Input Input, uint Paint)
 
         const float4 Sample = t_Atlas.Sample(s_Atlas, Input.Texture);
         const float  Spread = ZyFontSpread(Input.Texture, Material.Range);
+        const float4 Stroke = float4(Input.Color.rgb * Input.Color.a, Input.Color.a);
 
         float4 Shaded;
 
@@ -364,11 +365,11 @@ float4 Shade(ps_Input Input, uint Paint)
         {
             const float Distance = lerp(ZyFontMedian(Sample.rgb), Sample.a, Effect.InsetRoundness) - Effect.InsetThreshold;
 
-            Shaded = Input.Color * saturate(Spread * Distance + 0.5 + Effect.OutsetOffset);
+            Shaded = Stroke * saturate(Spread * Distance + 0.5 + Effect.OutsetOffset);
         }
         else
         {
-            Shaded = ZyFontShade(Effect, Sample, Spread, Input.Color);
+            Shaded = ZyFontShade(Effect, Sample, Spread, Stroke);
         }
 
         // The font shades premultiplied, while the canvas blends straight alpha.
@@ -417,7 +418,7 @@ float4 main(ps_Input Input) : SV_Target
     }
 
 #if   defined(ENABLE_SRGB_ENCODE)
-    if (Paint != UI_COLOUR)
+    if (Paint != UI_COLOUR && !(Code & UI_GRADIENT))
     {
         Result.rgb = sRGBEncode(Result.rgb);
     }

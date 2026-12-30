@@ -366,7 +366,7 @@ namespace ZyPlugin::UI
         }
     };
 
-    /// \brief Represents a fill fading from one colour to another along a direction, in place of a flat one.
+    /// \brief Represents a colour fading into another along a direction, in place of a flat one.
     struct Gradient final
     {
         /// The colour it starts from.
@@ -378,12 +378,67 @@ namespace ZyPlugin::UI
         /// The direction it runs toward, in degrees as CSS reads them.
         Real32 Angle = 180.0f;
 
+        /// `true` to colour the text of the element with it, `false` to fill the box.
+        Bool   Text  = false;
+
         /// \brief Checks whether it draws anything.
         ///
         /// \return `true` if either colour is not wholly transparent, `false` otherwise.
         ZY_INLINE Bool IsVisible() const
         {
             return From.GetAlpha() > 0.0f || To.GetAlpha() > 0.0f;
+        }
+
+        /// \brief Checks whether it hides the background of the box.
+        ///
+        /// \return `true` if it fills the box and both colours are opaque, `false` otherwise.
+        ZY_INLINE Bool IsOpaque() const
+        {
+            return !Text && From.IsOpaque() && To.IsOpaque();
+        }
+
+        /// \brief Gets the gradient as it looks laid over a colour.
+        ///
+        /// \param Under The colour that shows where the gradient is not opaque.
+        /// \return The gradient, with that colour already in it.
+        ZY_INLINE Gradient Over(Color Under) const
+        {
+            Gradient Result = (* this);
+            Result.From = Color::Lerp(Under, Color::WithAlpha(From, 1.0f), From.GetAlpha());
+            Result.To   = Color::Lerp(Under, Color::WithAlpha(To, 1.0f), To.GetAlpha());
+            return Result;
+        }
+
+        /// \brief Gets the gradient with an end that is wholly transparent in the hue of the other.
+        ///
+        /// \return The gradient, which fades as a blend of premultiplied colours would.
+        ZY_INLINE Gradient Settle() const
+        {
+            Gradient Result = (* this);
+            Result.From = (From.GetAlpha() > 0.0f) ? From : Color::WithAlpha(To, 0.0f);
+            Result.To   = (To.GetAlpha() > 0.0f) ? To : Color::WithAlpha(From, 0.0f);
+            return Result;
+        }
+
+        /// \brief Gets the stretch of the gradient that falls on a part of the box it runs across.
+        ///
+        /// \param Whole The box it runs across, which is not empty.
+        /// \param Part  The part of that box.
+        /// \return The gradient that looks the same when it runs across the part alone.
+        ZY_INLINE Gradient Crop(Rect Whole, Rect Part) const
+        {
+            const ::Angle Turn = ::Angle::FromDegrees(Angle);
+            const Vector2 Axis(::Angle::Sine(Turn), -::Angle::Cosine(Turn));
+            const Vector2 Reach = Vector2::Abs(Axis);
+
+            const Real32 Length = Vector2::Dot(Reach, Whole.GetSize());
+            const Real32 Half   = Vector2::Dot(Reach, Part.GetSize()) * 0.5f;
+            const Real32 Middle = Vector2::Dot(Axis, Part.GetCenter() - Whole.GetCenter()) + Length * 0.5f;
+
+            Gradient Result = (* this);
+            Result.From = Color::Lerp(From, To, Clamp((Middle - Half) / Length, 0.0f, 1.0f));
+            Result.To   = Color::Lerp(From, To, Clamp((Middle + Half) / Length, 0.0f, 1.0f));
+            return Result;
         }
     };
 }

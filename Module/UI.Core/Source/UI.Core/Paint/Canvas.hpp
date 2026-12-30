@@ -604,6 +604,23 @@ namespace ZyPlugin::UI
                         Color                                Tint,
                         ConstRef<ZyRender::FontEffect>       Effect = ZyRender::FontEffect());
 
+        /// \brief Draws a line of glyphs the font already placed, coloured by a gradient running across the whole text.
+        ///
+        /// \param Font   The typeface that placed the glyphs, which must have finished loading.
+        /// \param Glyphs The glyphs, where the font placed them, in font units from the start of the line.
+        /// \param Origin The top left corner of the line, in pixels.
+        /// \param Size   The size to set the text at, in pixels.
+        /// \param Fill   The gradient to colour the text with.
+        /// \param Block  The box the gradient runs across, in pixels, which every line of a text shares.
+        /// \param Effect The outline the text is drawn with, its offset and bias in pixels, scaled as every length is.
+        void DrawGlyphs(ConstRef<ZyRender::Font>             Font,
+                        ConstSpan<ZyRender::Font::Placement> Glyphs,
+                        Vector2                              Origin,
+                        Real32                               Size,
+                        ConstRef<Gradient>                   Fill,
+                        Rect                                 Block,
+                        ConstRef<ZyRender::FontEffect>       Effect = ZyRender::FontEffect());
+
     private:
 
         /// \brief Defines the texture coordinates of a quad's edges, over 16 bits.
@@ -735,6 +752,12 @@ namespace ZyPlugin::UI
 
             /// The colour, packed.
             UInt32                   Tint  = 0;
+
+            /// The gradient the line is coloured by, or `nullptr` for the colour alone.
+            ConstPtr<Gradient>       Fill  = nullptr;
+
+            /// The box the gradient runs across, in the units drawn in.
+            Rect                     Block;
 
             /// The shape every glyph of the page carries, its material included.
             Steps                    Shape = { };
@@ -948,6 +971,12 @@ namespace ZyPlugin::UI
         /// \param Blur    The distance a soft edge fades over, in the units drawn in.
         /// \return The shape, its code still without the transform.
         Steps Measure(Cut Edge, Paint Kind, Real32 Radius, Real32 Outline, Real32 Blur) const;
+
+        /// \brief Gets the direction of a gradient as a quad carries it.
+        ///
+        /// \param Angle The direction, in degrees.
+        /// \return The direction, a whole turn spanning 16 bits.
+        static UInt16 Slant(Real32 Angle);
 
         /// \brief Gets the transform the next quads read, adding the current one to the frame's when it has none yet.
         ///

@@ -26,7 +26,7 @@ namespace ZyPlugin::UI
         /// The parts a change to the facet must have worked out again.
         static constexpr Dirty kMarks = Dirty::Paint;
 
-        /// The gradient the box is filled with over its background, which shows wherever the gradient is not opaque.
+        /// The gradient over the background of the box or the colour of the text, which shows where it is not opaque.
         Gradient Fill;
 
         /// The shadow cast behind the box.

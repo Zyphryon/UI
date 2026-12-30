@@ -628,23 +628,18 @@ namespace ZyPlugin::UI
 
     void Canvas::DrawGradient(Rect Box, ConstRef<Gradient> Fill, Real32 Radius, Rect Hole)
     {
-        // An end fading to nothing keeps the other end's hue, as a blend of premultiplied colours would.
-        const Color From = (Fill.From.GetAlpha() > 0.0f) ? Fill.From : Color::WithAlpha(Fill.To, 0.0f);
-        const Color To   = (Fill.To.GetAlpha() > 0.0f) ? Fill.To : Color::WithAlpha(Fill.From, 0.0f);
-
         if (!Open(Paint::Colour, 0))
         {
             return;
         }
 
-        // A whole turn of the angle spans 16 bits.
-        const Real32 Turn = Wrap(Fill.Angle, 360.0f);
+        const Gradient Ends = Fill.Settle();
 
         Steps Shape = Measure(Cut::Plain, Paint::Colour, Radius, 0.0f, 0.0f);
-        Shape[2]  = static_cast<UInt16>(static_cast<UInt32>(Turn * (65536.0f / 360.0f)) & 0xFFFFu);
+        Shape[2]  = Slant(Fill.Angle);
         Shape[3] |= kGradient;
 
-        Pave(Box, Hole, kWhole, From.ToRGBA8(), To.ToRGBA8(), Shape);
+        Pave(Box, Hole, kWhole, Ends.From.ToRGBA8(), Ends.To.ToRGBA8(), Shape);
     }
 
     // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
@@ -972,6 +967,31 @@ namespace ZyPlugin::UI
     // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
     // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
 
+    void Canvas::DrawGlyphs(ConstRef<ZyRender::Font>             Font,
+                            ConstSpan<ZyRender::Font::Placement> Glyphs,
+                            Vector2                              Origin,
+                            Real32                               Size,
+                            ConstRef<Gradient>                   Fill,
+                            Rect                                 Block,
+                            ConstRef<ZyRender::FontEffect>       Effect)
+    {
+        const Gradient Ends = Fill.Settle();
+
+        Run Line = Prepare(Font, Origin, Size, Ends.From, Effect);
+        Line.Fill      = AddressOf(Ends);
+        Line.Block     = Block;
+        Line.Shape[2]  = Slant(Ends.Angle);
+        Line.Shape[3] |= kGradient;
+
+        for (ConstRef<ZyRender::Font::Placement> Placement : Glyphs)
+        {
+            Line(Placement);
+        }
+    }
+
+    // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
+    // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
+
     void Canvas::Run::operator()(ConstRef<ZyRender::Font::Placement> Placement)
     {
         // Glyphs of a line nearly always share a page, so its texture, material and batch are found once.
@@ -1010,7 +1030,18 @@ namespace ZyPlugin::UI
 
         const Rect Region(Atlas.GetMinimumX(), Atlas.GetMaximumY(), Atlas.GetMaximumX(), Atlas.GetMinimumY());
 
-        Owner->Emit(Box, Box, Rect::EncodeNormalized<UInt16>(Region), Tint, Tint, Shape);
+        UInt32 From = Tint;
+        UInt32 To   = Tint;
+
+        if (Fill)
+        {
+            const Gradient Part = Fill->Crop(Block, Box);
+
+            From = Part.From.ToRGBA8();
+            To   = Part.To.ToRGBA8();
+        }
+
+        Owner->Emit(Box, Box, Rect::EncodeNormalized<UInt16>(Region), From, To, Shape);
     }
 
     // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
@@ -1026,12 +1057,15 @@ namespace ZyPlugin::UI
         ConstRef<ZyRender::Font::Metrics> Metrics  = Font.GetMetrics();
         const Real32                      Baseline = Origin.GetY() + (Metrics.Ascender + Metrics.Gap * 0.5f) * Size;
 
+        // The font shades with an outline already scaled by its alpha.
+        const Color Outset = Color::FromColor8(Effect.GetOutsetColor());
+
         // The shader reads the outline's offset and bias in target pixels, so they scale as every length does.
         return Run {
             .Owner  = this,
             .Font   = AddressOf(Font),
             .Effect = Material {
-                .Tint      = Effect.GetOutsetColor().ToRGBA8(),
+                .Tint      = Color::Modulate(Outset, Outset.GetAlpha()).ToRGBA8(),
                 .Offset    = Effect.GetOutsetOffset() * mScale,
                 .Width     = Effect.GetOutsetWidthRelative(),
                 .Bias      = Effect.GetOutsetWidthAbsolute() * mScale,
@@ -1346,6 +1380,14 @@ namespace ZyPlugin::UI
 
         const UInt16 Mode = static_cast<UInt16>(ZyEnum::Cast(Shaped) | (ZyEnum::Cast(Kind) << 2));
         return Steps(Round, Line, Soft, Mode);
+    }
+
+    // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
+    // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
+
+    UInt16 Canvas::Slant(Real32 Angle)
+    {
+        return static_cast<UInt16>(static_cast<UInt32>(Wrap(Angle, 360.0f) * (65536.0f / 360.0f)) & 0xFFFFu);
     }
 
     // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-

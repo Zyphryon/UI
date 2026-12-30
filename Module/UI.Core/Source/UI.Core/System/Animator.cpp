@@ -528,6 +528,7 @@ namespace ZyPlugin::UI
         Result.From  = Mix(From.From, To.From, Share);
         Result.To    = Mix(From.To, To.To, Share);
         Result.Angle = ::Lerp(From.Angle, To.Angle, Share);
+        Result.Text  = To.IsVisible() ? To.Text : From.Text;
         return Result;
     }
 

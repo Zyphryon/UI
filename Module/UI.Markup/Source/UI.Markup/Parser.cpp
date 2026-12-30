@@ -385,6 +385,7 @@ namespace ZyPlugin::UI
             Bool Failed = !Value.IsObject() || !HasOnly(Value, kGradientFields) || !From || !To;
             Failed      = Failed || !ParseColor(Context, * From, Result.From) || !ParseColor(Context, * To, Result.To);
             Failed      = Failed || !Take(Value, "Angle", Result.Angle, ParseNumber);
+            Failed      = Failed || !Take(Value, "Text", Result.Text, ParseBool);
 
             if (Failed)
             {

@@ -46,7 +46,7 @@ namespace ZyPlugin::UI
             Thumb       = 1u << 13,  ///< The colour of a scroll's thumb.
             Alignment   = 1u << 14,  ///< Where each line of the text sits.
             Gap         = 1u << 15,  ///< The room between the children.
-            Gradient    = 1u << 16,  ///< The gradient the box is filled with, over its background.
+            Gradient    = 1u << 16,  ///< The gradient over the background of the box, or over the colour of the text.
             Shadow      = 1u << 17,  ///< The shadow cast behind the box.
             Glow        = 1u << 18,  ///< The glow around the box.
             InnerGlow   = 1u << 19,  ///< The glow just inside the box's edge.
@@ -116,7 +116,7 @@ namespace ZyPlugin::UI
         /// The room between the children, in pixels.
         Real32                     Gap         = 0.0f;
 
-        /// The gradient the box is filled with, over its background.
+        /// The gradient the box is filled with over its background, or the text over its colour.
         UI::Gradient               Gradient;
 
         /// The shadow cast behind the box.
@@ -264,13 +264,14 @@ namespace ZyPlugin::UI
         /// \return This skin, so further values chain onto it.
         Ref<Skin> SetGap(Real32 Value);
 
-        /// \brief Gives a gradient to fill the box with, over its background.
+        /// \brief Gives a gradient to fill the box with over its background, or the text over its colour.
         ///
         /// \param From  The colour it starts from.
         /// \param To    The colour it ends at.
         /// \param Angle The direction it runs toward, in degrees, nought being upward and ninety to the right.
+        /// \param Text  `true` to colour the text of the element with it, `false` to fill the box.
         /// \return This skin, so further values chain onto it.
-        Ref<Skin> SetGradient(Color From, Color To, Real32 Angle = 180.0f);
+        Ref<Skin> SetGradient(Color From, Color To, Real32 Angle = 180.0f, Bool Text = false);
 
         /// \brief Gives a shadow cast behind the box.
         ///

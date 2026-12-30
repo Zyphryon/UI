@@ -268,7 +268,7 @@ the painted box and its backdrop. Changing the fill fraction alone leaves layout
 
 | Field | Behaviour |
 | --- | --- |
-| `Gradient` | Specify `From`, `To` and `Angle`. 0° points up, 90° right and 180° down. |
+| `Gradient` | `From`, `To` and `Angle`, 0° up and 90° right. `"Text": true` colours the text instead of the box. |
 | `Shadow`, `Glow`, `InnerGlow` | Set `Color` and `Blur`. Shadows add `Offset` and `Spread`. `"Shadow": {}` clears it. |
 | `Scale`, `Rotate`, `Translate` | Transform drawing only. Layout and hit testing use the original box. |
 | `Transition` | Seconds or an object with `Duration`, `Delay` and `Easing`. The new state sets the transition. |

@@ -406,7 +406,7 @@ namespace ZyPlugin::UI
 
         const Rect Below  = Target.Covers[Row];
         const Bool Plain  = Shade && Shade->Background.IsOpaque();
-        const Bool Graded = Extra && Extra->Fill.From.IsOpaque() && Extra->Fill.To.IsOpaque();
+        const Bool Graded = Extra && Extra->Fill.IsOpaque();
 
         if (!Plain && !Graded)
         {
@@ -639,7 +639,7 @@ namespace ZyPlugin::UI
 
         if (Text->Font && Text->Font->HasCompleted())
         {
-            Write(Canvas, * Text, Element.Inner, Element.Opacity);
+            Write(Canvas, * Text, Element.Extra, Element.Inner, Element.Opacity);
         }
     }
 
@@ -743,6 +743,18 @@ namespace ZyPlugin::UI
     // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
     // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
 
+    Rect Painter::BlockOf(ConstRef<Caption> Words, Rect Inner)
+    {
+        const Real32  Left = Ruler::Lead(Words.Alignment, Inner, Words.Extent.GetX());
+        const Real32  Top  = Inner.GetMinimumY() + (Inner.GetHeight() - Words.Extent.GetY()) * 0.5f;
+        const Vector2 Corner(Left, Top);
+
+        return Rect(Corner, Corner + Words.Extent);
+    }
+
+    // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
+    // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
+
     Rect Painter::ReachOf(ConstRef<Pane> Target, UInt32 Row, ConstPtr<Effect> Extra, ConstPtr<Caption> Words)
     {
         const Rect Frame = Target.Frames[Row];
@@ -760,14 +772,10 @@ namespace ZyPlugin::UI
             Reach = Rect::Union(Reach, Frame.Expand(Max(Extra->Glow.Spread, 0.0f) + Max(Extra->Glow.Blur, 0.5f)));
         }
 
-        // Text is centred down its box and may outgrow it, as a label too narrow for a word that cannot break.
+        // Text may outgrow its box, as a label too narrow for a word that cannot break.
         if (Words)
         {
-            const Rect    Inner = Target.Boxes[Row].Padding.Inset(Frame);
-            const Real32  Left  = Ruler::Lead(Words->Alignment, Inner, Words->Extent.GetX());
-            const Real32  Top   = Inner.GetMinimumY() + (Inner.GetHeight() - Words->Extent.GetY()) * 0.5f;
-            const Vector2 Corner(Left, Top);
-            const Rect    Block(Corner, Corner + Words->Extent);
+            const Rect Block = BlockOf(* Words, Target.Boxes[Row].Padding.Inset(Frame));
 
             Reach = Rect::Union(Reach, Block.Expand(OverhangOf(* Words)));
         }
@@ -836,7 +844,7 @@ namespace ZyPlugin::UI
     // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
     // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
 
-    void Painter::Write(Ref<Canvas> Canvas, Ref<Caption> Text, Rect Inner, Real32 Opacity)
+    void Painter::Write(Ref<Canvas> Canvas, Ref<Caption> Text, ConstPtr<Effect> Extra, Rect Inner, Real32 Opacity)
     {
         ConstRef<ZyRender::Font> Font = * Text.Font;
 
@@ -845,8 +853,10 @@ namespace ZyPlugin::UI
             Typeset(Text);
         }
 
+        const Rect   Block   = BlockOf(Text, Inner);
         const Real32 Leading = Font.GetLineHeight(Text.Size);
-        const Real32 Top     = Inner.GetMinimumY() + (Inner.GetHeight() - Text.Extent.GetY()) * 0.5f;
+        const Real32 Top     = Block.GetMinimumY();
+        const Bool   Graded  = Extra && Extra->Fill.Text;
         const Bool   Shadow  = Text.Shadow.GetAlpha() > 0.0f;
         const Bool   Stroked = Text.StrokeWidth > 0.0f && Text.Stroke.GetAlpha() > 0.0f;
 
@@ -881,7 +891,16 @@ namespace ZyPlugin::UI
                                       Color::Fade(Text.Shadow, Opacity));
                 }
 
-                Canvas.DrawGlyphs(Font, Row, Origin, Text.Size, Color::Fade(Text.Tint, Opacity), Effect);
+                if (Graded)
+                {
+                    const Gradient Fill = Fade(Extra->Fill.Over(Text.Tint), Opacity);
+
+                    Canvas.DrawGlyphs(Font, Row, Origin, Text.Size, Fill, Block, Effect);
+                }
+                else
+                {
+                    Canvas.DrawGlyphs(Font, Row, Origin, Text.Size, Color::Fade(Text.Tint, Opacity), Effect);
+                }
             }
         }
     }
@@ -940,7 +959,7 @@ namespace ZyPlugin::UI
         ConstRef<Look> Shade = * Element.Shade;
 
         // The background shows through a gradient that is not opaque, as one fading in or out over a transition.
-        const Bool Covered = Element.Extra && Element.Extra->Fill.From.IsOpaque() && Element.Extra->Fill.To.IsOpaque();
+        const Bool Covered = Element.Extra && Element.Extra->Fill.IsOpaque();
 
         if (!Covered && Shade.Background.GetAlpha() > 0.0f)
         {
@@ -954,7 +973,7 @@ namespace ZyPlugin::UI
 
     void Painter::DrawGradient(Ref<Canvas> Canvas, ConstRef<Brush> Element)
     {
-        if (Element.Extra->Fill.IsVisible())
+        if (Element.Extra->Fill.IsVisible() && !Element.Extra->Fill.Text)
         {
             Canvas.DrawGradient(Element.Frame, Fade(Element.Extra->Fill, Element.Opacity), Element.Radius,
                                 Element.Cover);

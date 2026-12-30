@@ -147,7 +147,7 @@ namespace ZyPlugin::UI
         /// \return `true` if the value is a share within the run, `false` otherwise.
         static Bool ParseShare(ConstRef<JsonValue> Value, Ref<Real32> Output);
 
-        /// \brief Reads a gradient written as an object giving `From`, `To` and `Angle`, or as two colours.
+        /// \brief Reads a gradient written as an object giving `From`, `To`, `Angle` and `Text`, or as two colours.
         ///
         /// \param Context The theme being read, whose palette names colours.
         /// \param Value   The value written for the field.
@@ -214,7 +214,7 @@ namespace ZyPlugin::UI
         static constexpr Array<Text, 4> kHaloFields       { "Color", "Offset", "Blur", "Spread" };
 
         /// The fields a gradient may give.
-        static constexpr Array<Text, 3> kGradientFields   { "From", "To", "Angle" };
+        static constexpr Array<Text, 4> kGradientFields   { "From", "To", "Angle", "Text" };
 
         /// The fields a transition may give.
         static constexpr Array<Text, 3> kTransitionFields { "Duration", "Delay", "Easing" };

@@ -316,6 +316,13 @@ namespace ZyPlugin::UI
         /// \return The distance, in pixels, which half the size covers for any overhang and the atlas's padding.
         static Real32 OverhangOf(ConstRef<Caption> Words);
 
+        /// \brief Gets the box the lines of a caption take, centred down the element holding it.
+        ///
+        /// \param Words The caption, whose lines are already broken.
+        /// \param Inner The box inside the padding of the element, in pixels.
+        /// \return The box, in pixels, which may be larger than the element.
+        static Rect BlockOf(ConstRef<Caption> Words, Rect Inner);
+
         /// \brief Gets the box everything an element draws of itself falls within, its halos and its text included.
         ///
         /// \param Target The pane holding the element.
@@ -334,9 +341,10 @@ namespace ZyPlugin::UI
         ///
         /// \param Canvas  The canvas to draw through.
         /// \param Text    The caption, whose typeface must have finished loading.
+        /// \param Extra   The effects it is drawn with, or `nullptr` for none.
         /// \param Inner   The box inside the padding of the element, in pixels.
         /// \param Opacity The opacity of the element, together with everything holding it.
-        static void Write(Ref<Canvas> Canvas, Ref<Caption> Text, Rect Inner, Real32 Opacity);
+        static void Write(Ref<Canvas> Canvas, Ref<Caption> Text, ConstPtr<Effect> Extra, Rect Inner, Real32 Opacity);
 
         /// \brief Checks whether a change to the reach of children of a row can change the row's own reach.
         ///

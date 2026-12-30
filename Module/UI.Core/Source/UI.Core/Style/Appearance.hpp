@@ -50,7 +50,7 @@ namespace ZyPlugin::UI
         /// The colour of a scroll's thumb.
         Color        Thumb       = Color::White(0.3f);
 
-        /// The gradient the box is filled with, over its background.
+        /// The gradient the box is filled with over its background, or the text over its colour.
         UI::Gradient Gradient;
 
         /// The shadow cast behind the box.

@@ -217,11 +217,12 @@ namespace ZyPlugin::UI
     // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
     // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
 
-    Ref<Skin> Skin::SetGradient(Color From, Color To, Real32 Angle)
+    Ref<Skin> Skin::SetGradient(Color From, Color To, Real32 Angle, Bool Text)
     {
         Gradient.From  = From;
         Gradient.To    = To;
         Gradient.Angle = Angle;
+        Gradient.Text  = Text;
         Mask          |= Field::Gradient;
         return (* this);
     }

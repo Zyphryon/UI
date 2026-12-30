@@ -655,7 +655,7 @@ namespace ZyPlugin::UI
                 const Real32             Top   = Frame.GetMinimumY() + Target.Boxes[Row].Padding.Top;
 
                 const Bool Inked = Shade && (Shade->Background.GetAlpha() > 0.0f || Shade->BorderWidth > 0.0f);
-                const Bool Shown = (Extra && Extra->Fill.IsVisible()) || (Layer && Layer->Source);
+                const Bool Shown = (Extra && Extra->Fill.IsVisible() && !Extra->Fill.Text) || (Layer && Layer->Source);
 
                 const Bool Painted = Inked || Shown;
                 const Bool Surface = mOwner.IsInteractive(Slot) || Painted || mOwner.Peek<Picture>(Slot);

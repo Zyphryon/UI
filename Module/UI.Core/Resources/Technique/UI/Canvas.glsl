@@ -271,7 +271,7 @@ void main()
 
 #if   defined(ENABLE_SRGB_ENCODE)
     // Stored as sRGB and blended as written, so a colour alone passes through; only what it multiplies is decoded.
-    if (Paint != UI_COLOUR)
+    if (Paint != UI_COLOUR && (Code & UI_GRADIENT) == 0u)
     {
         Color.rgb = sRGBDecode(Color.rgb);
     }
@@ -344,6 +344,7 @@ vec4 Shade(uint Paint)
 
         vec4  Sample = texture(t_Atlas, v_Texture);
         float Spread = ZyFontSpread(v_Texture, Material.Range);
+        vec4  Stroke = vec4(v_Color.rgb * v_Color.a, v_Color.a);
 
         vec4 Shaded;
 
@@ -352,11 +353,11 @@ vec4 Shade(uint Paint)
         {
             float Distance = mix(ZyFontMedian(Sample.rgb), Sample.a, Effect.InsetRoundness) - Effect.InsetThreshold;
 
-            Shaded = v_Color * clamp(Spread * Distance + 0.5 + Effect.OutsetOffset, 0.0, 1.0);
+            Shaded = Stroke * clamp(Spread * Distance + 0.5 + Effect.OutsetOffset, 0.0, 1.0);
         }
         else
         {
-            Shaded = ZyFontShade(Effect, Sample, Spread, v_Color);
+            Shaded = ZyFontShade(Effect, Sample, Spread, Stroke);
         }
 
         // The font shades premultiplied, while the canvas blends straight alpha.
@@ -402,7 +403,7 @@ void main()
     }
 
 #if   defined(ENABLE_SRGB_ENCODE)
-    if (Paint != UI_COLOUR)
+    if (Paint != UI_COLOUR && (Code & UI_GRADIENT) == 0u)
     {
         Result.rgb = sRGBEncode(Result.rgb);
     }
